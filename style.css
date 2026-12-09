@@ -61,7 +61,7 @@ button {
 }
 
 .scene-background {
-  background-image: url('../assets/bg-town-shops.webp');
+  background-image: url('./bg-town-shop-morning.png');
   background-position: center 54%;
   background-size: cover;
   transform: scale(1.015);
@@ -442,14 +442,14 @@ button {
 }
 /* 첫 화면 배경 */
 .intro-screen .scene-background {
-  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-image: url('./bg-town-shop-morning.png');
   background-position: center 54%;
   background-size: cover;
 }
 
 /* 캐릭터 선택 화면 배경 */
 .character-screen .scene-background {
-  background-image: url('../images/background/bg-morning-e.png');
+  background-image: url('./bg-morning-e.png');
   background-position: center 54%;
   background-size: cover;
 }
@@ -461,7 +461,7 @@ button {
   min-height: 0;
   aspect-ratio: 2048 / 684;
   padding: 0;
-  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  background: url('./message-button-pink.png') center / 100% 100% no-repeat;
   box-shadow: none;
   clip-path: none;
 }
@@ -573,14 +573,14 @@ button {
 }
 
 .scene-background {
-  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-image: url('./bg-town-shop-morning.png');
   background-position: center 54%;
   background-size: cover;
   transform: scale(1.015);
 }
 
 .character-screen .scene-background {
-  background-image: url('../images/background/bg-morning-e.png');
+  background-image: url('./bg-morning-e.png');
 }
 
 .scene-shade {
@@ -951,7 +951,7 @@ button {
   min-height: 0;
   aspect-ratio: 2048 / 684;
   padding: 0;
-  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  background: url('./message-button-pink.png') center / 100% 100% no-repeat;
   box-shadow: none;
   clip-path: none;
 }
@@ -970,7 +970,7 @@ button {
   position: absolute;
   z-index: -2;
   inset: 0;
-  background-image: url('../images/background/bg-morning-e.png');
+  background-image: url('./bg-morning-e.png');
   background-position: center;
   background-size: cover;
 }
@@ -1015,7 +1015,7 @@ button {
   display: block;
   width: clamp(120px, 20vw, 300px);
   aspect-ratio: 1672 / 941;
-  background-image: url('../images/background/bg-move-street-cloud.png');
+  background-image: url('./bg-move-street-cloud.png');
   background-repeat: no-repeat;
   background-size: 200% 200%;
 }
@@ -1461,14 +1461,14 @@ button { font: inherit; }
 .scene-background, .scene-shade { position: absolute; inset: 0; z-index: -2; }
 
 .scene-background {
-  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-image: url('./bg-town-shop-morning.png');
   background-position: center 54%;
   background-size: cover;
   transform: scale(1.015);
 }
 
 .character-screen .scene-background {
-  background-image: url('../images/background/bg-morning-e.png');
+  background-image: url('./bg-morning-e.png');
 }
 
 .scene-shade {
@@ -1661,7 +1661,7 @@ button { font: inherit; }
   min-height: 0;
   aspect-ratio: 2048 / 684;
   padding: 0;
-  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  background: url('./message-button-pink.png') center / 100% 100% no-repeat;
   box-shadow: none;
   clip-path: none;
 }
@@ -1679,7 +1679,7 @@ button { font: inherit; }
   position: absolute;
   z-index: -2;
   inset: 0;
-  background-image: url('../images/background/bg-morning-e.png');
+  background-image: url('./bg-morning-e.png');
   background-position: center;
   background-size: cover;
 }
@@ -1813,7 +1813,7 @@ button { font: inherit; }
 .walk-controls button { width: 54px; height: 54px; border: 3px solid #fff2d6; background: #188dd3; box-shadow: 0 5px 0 #124d80; color: #fff; font-size: 22px; touch-action: none; }
 .choice-overlay { position: absolute; z-index: 20; inset: 0; display: grid; place-items: center; padding: 22px; background: rgb(0 0 0 / 66%); animation: overlay-dim 180ms steps(5, end) both; }
 .choice-overlay[hidden] { display: none; }
-.choice-panel { position: relative; display: flex; align-items: center; width: min(940px, 94vw); min-height: 310px; padding: clamp(34px, 6vw, 68px); background: url('../images/background/message-frame-red.png') center / 100% 100% no-repeat; animation: choice-pop 260ms steps(5, end) both; }
+.choice-panel { position: relative; display: flex; align-items: center; width: min(940px, 94vw); min-height: 310px; padding: clamp(34px, 6vw, 68px); background: url('./message-frame-red.png') center / 100% 100% no-repeat; animation: choice-pop 260ms steps(5, end) both; }
 .choice-copy { width: 72%; color: #243252; text-align: center; }
 .choice-eyebrow { margin: 0 0 14px; color: #bd3d58; font-size: clamp(13px, 1.5vw, 18px); letter-spacing: .08em; }
 .choice-panel h2 { margin: 0 auto 20px; font-size: clamp(19px, 2.7vw, 31px); line-height: 1.45; }
@@ -1821,8 +1821,8 @@ button { font: inherit; }
 .choice-button { width: min(250px, 45%); min-height: 72px; border: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; color: #243252; cursor: pointer; filter: drop-shadow(0 4px 0 rgb(31 30 46 / 45%)); }
 .choice-button span { display: block; padding: 8px; font-size: clamp(16px, 1.9vw, 23px); text-shadow: 0 1px #fff; }
 .choice-button:hover { transform: translateY(-3px); filter: brightness(1.08) drop-shadow(0 6px 0 rgb(31 30 46 / 45%)); }
-.choice-buy { background-image: url('../images/background/message-button-blue.png'); }
-.choice-skip { background-image: url('../images/background/message-button-pink.png'); }
+.choice-buy { background-image: url('./message-button-blue.png'); }
+.choice-skip { background-image: url('./message-button-pink.png'); }
 .choice-item { position: absolute; right: 5%; top: 50%; width: 22%; max-height: 74%; object-fit: contain; transform: translateY(-50%); image-rendering: pixelated; }
 .choice-timer { width: 76%; height: 15px; margin: 17px auto 0; overflow: hidden; border: 2px solid #612337; background: #f4c7ac; box-shadow: 0 0 0 3px rgb(255 255 255 / 65%); }
 .timer-bar { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #79cf68, #ffe66d, #ff5d69); transform-origin: left center; }
@@ -1880,7 +1880,7 @@ button { font: inherit; }
   padding: clamp(18px, 4vw, 42px) 9.5% clamp(20px, 4.5vw, 46px);
   border: 0;
   background-color: transparent;
-  background-image: url("../images/background/message-frame-red.png");
+  background-image: url("./message-frame-red.png");
   background-position: center;
   background-size: 100% 100%;
   background-repeat: no-repeat;
@@ -1962,11 +1962,11 @@ button { font: inherit; }
 }
 
 .choice-buy {
-  background-image: url("../images/background/message-button-blue.png");
+  background-image: url("./message-button-blue.png");
 }
 
 .choice-skip {
-  background-image: url("../images/background/message-button-pink.png");
+  background-image: url("./message-button-pink.png");
 }
 
 .choice-item {
@@ -2249,21 +2249,21 @@ button { font: inherit; }
 
 .timeline-panel,
 .speed-panel {
-  background-image: url('../images/background/bg-town-shop-sunset.png');
+  background-image: url('./bg-town-shop-sunset.png');
 }
 
 .duration-panel,
 .closure-panel,
 .summary-panel {
-  background-image: url('../images/background/bg-street-night.png');
+  background-image: url('./bg-street-night.png');
 }
 
 .impact-panel {
-  background-image: url('../images/background/bg-street-light-night.png');
+  background-image: url('./bg-street-light-night.png');
 }
 
 .remnant-panel {
-  background-image: url('../images/background/bg-street-block.png');
+  background-image: url('./bg-street-block.png');
 }
 
 .insight-panel-content {
