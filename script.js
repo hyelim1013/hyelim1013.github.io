@@ -25,8 +25,6 @@ const insightTrack = document.querySelector('#insight-track');
 const insightProgress = document.querySelector('#insight-progress');
 const insightProgressLabel = document.querySelector('#insight-progress-label');
 const insightCurrent = document.querySelector('#insight-current');
-const insightPreviousButton = document.querySelector('#insight-prev');
-const insightNextButton = document.querySelector('#insight-next');
 const shopWorld = document.querySelector('#shop-world');
 let shops = [];
 const parallaxLayers = [...document.querySelectorAll('.parallax-layer')];
@@ -36,11 +34,30 @@ const choiceActions = document.querySelector('.choice-actions');
 const choices = [...choiceActions.querySelectorAll('.choice-button')];
 
 const characterSprites = {
-  '체리': { still: './character-w-s.png', walk: './character-w-s-w.png' },
-  '베리': { still: './character-m-s.png', walk: './character-m-s-w.png' },
-  '포도': { still: './character-a-s.png', walk: './character-a-s-sw.png' },
+  '체리': { still: 'images/character/character-w-s.png', walk: 'images/character/character-w-s-w.png' },
+  '베리': { still: 'images/character/character-m-s.png', walk: 'images/character/character-m-s-w.png' },
+  '포도': { still: 'images/character/character-a-s.png', walk: 'images/character/character-a-s-sw.png' },
 };
 const CHOICE_TIME_MS = 17_000;
+const SHOP_RETIREMENT_WAIT_MS = {
+  hpc: 5_000,
+  buldak: 5_000,
+  macaron: 4_500,
+  malatang: 4_500,
+  breadnsticker: 3_500,
+  tanghulu: 3_500,
+  dubaichoco: 3_000,
+  mochi: 2_000,
+  chocomochi: 1_500,
+};
+const CLOUD_DRIFT_SPEED = Number.parseFloat(
+  getComputedStyle(document.documentElement).getPropertyValue('--cloud-drift-speed'),
+);
+if (!Number.isFinite(CLOUD_DRIFT_SPEED) || CLOUD_DRIFT_SPEED < 0) {
+  throw new Error('Cloud drift speed must be a non-negative number.');
+}
+// Adjust this value to scale every shop, the starting offset, and shop spacing together.
+const SHOP_DISPLAY_SCALE = 0.8;
 const imageAsset = (src, width, height, bounds, alt) => ({
   src,
   width,
@@ -75,18 +92,18 @@ const trends = [
       '허니버터칩, 이때 아니면 언제 먹어볼까?',
       '이번 유행, 직접 경험해볼까?',
     ],
-    [{ src: './hpc-package.png', alt: '허니버터칩 과자 봉지' }],
+    [{ src: 'images/item/hpc-package.png', alt: '허니버터칩 과자 봉지' }],
     [
       storefront('달밤24', 'open', 0.45, 0.95, {
         open: imageAsset(
-          './hpc-orange-cs-open.png',
+          'images/shops/hpc-orange-cs-open.png',
           1916,
           821,
           [27, 19, 1883, 802],
           '허니버터칩을 판매 중인 달밤24 편의점',
         ),
         closed: imageAsset(
-          './hpc-orange-cs-close.png',
+          'images/shops/hpc-orange-cs-close.png',
           1916,
           821,
           [0, 0, 1882, 804],
@@ -95,14 +112,14 @@ const trends = [
       }),
       storefront('하루24', 'open', 0.45, 0.95, {
         open: imageAsset(
-          './hpc-green-cs-open.png',
+          'images/shops/hpc-green-cs-open.png',
           1919,
           820,
           [37, 25, 1886, 801],
           '허니버터칩을 판매 중인 하루24 편의점',
         ),
         soldout: imageAsset(
-          './hpc-green-cs-soldout.png',
+          'images/shops/hpc-green-cs-soldout.png',
           1918,
           820,
           [0, 31, 1884, 819],
@@ -122,20 +139,20 @@ const trends = [
       '이번 유행, 직접 경험해볼까?',
     ],
     [
-      { src: './buldack-a.png', alt: '불닭볶음면' },
-      { src: './buldack-b.png', alt: '불닭볶음면' },
+      { src: 'images/item/buldack-a.png', alt: '불닭볶음면' },
+      { src: 'images/item/buldack-b.png', alt: '불닭볶음면' },
     ],
     [
       storefront('불닭 편의점', 'open', 0.52, 0.92, {
         open: imageAsset(
-          './buldack-orange-cs-open.png',
+          'images/buldack/buldack-orange-cs-open.png',
           1774,
           887,
           [49, 63, 1754, 870],
           '영업 중인 불닭볶음면 편의점',
         ),
         soldout: imageAsset(
-          './buldack-orange-cs-soldout.png',
+          'images/buldack/buldack-orange-cs-soldout.png',
           1774,
           887,
           [0, 41, 1728, 870],
@@ -144,14 +161,14 @@ const trends = [
       }),
       storefront('매운맛 편의점', 'soldout', 0.52, 0.92, {
         open: imageAsset(
-          './buldack-green-cs-open.png',
+          'images/buldack/buldack-green-cs-open.png',
           1774,
           887,
           [47, 17, 1727, 868],
           '영업 중인 불닭볶음면 편의점',
         ),
         soldout: imageAsset(
-          './buldack-green-cs-soldout.png',
+          'images/buldack/buldack-green-cs-soldout.png',
           1774,
           887,
           [47, 40, 1726, 872],
@@ -171,22 +188,22 @@ const trends = [
       '달콤한 마카롱을 지금 사볼까?',
     ],
     [
-      { src: './macaron-pink.png', alt: '분홍 마카롱' },
-      { src: './macaron-mint.png', alt: '민트 마카롱' },
-      { src: './macaron-purple.png', alt: '보라 마카롱' },
-      { src: './macaron-choco.png', alt: '초콜릿 마카롱' },
+      { src: 'images/item/macaron-pink.png', alt: '분홍 마카롱' },
+      { src: 'images/item/macaron-mint.png', alt: '민트 마카롱' },
+      { src: 'images/item/macaron-purple.png', alt: '보라 마카롱' },
+      { src: 'images/item/macaron-choco.png', alt: '초콜릿 마카롱' },
     ],
     [
       storefront('마카롱 가게', 'open', 0.49, 0.94, {
         open: imageAsset(
-          './macaron-green-open.png',
+          'images/macaron/macaron-green-open.png',
           1774,
           887,
           [0, 14, 1772, 886],
           '영업 중인 마카롱 가게',
         ),
         closed: imageAsset(
-          './macaron-green-close.png',
+          'images/macaron/macaron-green-close.png',
           1774,
           887,
           [0, 9, 1773, 857],
@@ -195,14 +212,14 @@ const trends = [
       }),
       storefront('뚱카롱 전문점', 'open', 0.49, 0.94, {
         open: imageAsset(
-          './macaron-pruple-open.png',
+          'images/macaron/macaron-pruple-open.png',
           1774,
           887,
           [0, 11, 1773, 886],
           '영업 중인 뚱카롱 전문점',
         ),
         closed: imageAsset(
-          './macaron-purple-close.png',
+          'images/macaron/macaron-purple-close.png',
           1774,
           887,
           [0, 7, 1773, 856],
@@ -222,20 +239,20 @@ const trends = [
       '마라탕 한 그릇, 도전해볼까?',
     ],
     [
-      { src: './malatang-a.png', alt: '마라탕 한 그릇' },
-      { src: './malatang-b.png', alt: '마라탕 한 그릇' },
+      { src: 'images/item/malatang-a.png', alt: '마라탕 한 그릇' },
+      { src: 'images/item/malatang-b.png', alt: '마라탕 한 그릇' },
     ],
     [
       storefront('마라 식당', 'open', 0.55, 0.82, {
         open: imageAsset(
-          './malatang-green-open.png',
+          'images/malatang/malatang-green-open.png',
           1536,
           1024,
           [14, 40, 1519, 1009],
           '영업 중인 마라탕 식당',
         ),
         closed: imageAsset(
-          './malatang-green-close.png',
+          'images/malatang/malatang-green-close.png',
           1536,
           1024,
           [0, 33, 1520, 1023],
@@ -244,14 +261,14 @@ const trends = [
       }),
       storefront('마라 상회', 'closed', 0.55, 0.82, {
         open: imageAsset(
-          './malatang-red-open.png',
+          'images/malatang/malatang-red-open.png',
           1536,
           1024,
           [0, 0, 1521, 1023],
           '영업 중인 마라탕 가게',
         ),
         closed: imageAsset(
-          './malatang-red-close.png',
+          'images/malatang/malatang-red-close.png',
           1536,
           1024,
           [0, 21, 1521, 1023],
@@ -271,45 +288,45 @@ const trends = [
       '이번 유행, 직접 경험해볼까?',
     ],
     [
-      { src: './breadnsticker-orange.png', alt: '포켓몬빵' },
-      { src: './breadnsticker-.yellow.png', alt: '포켓몬빵' },
-      { src: './sticker-mint.png', alt: '띠부띠부씰' },
-      { src: './sticker-pink.png', alt: '띠부띠부씰' },
+      { src: 'images/item/breadnsticker-orange.png', alt: '포켓몬빵' },
+      { src: 'images/item/breadnsticker-.yellow.png', alt: '포켓몬빵' },
+      { src: 'images/item/sticker-mint.png', alt: '띠부띠부씰' },
+      { src: 'images/item/sticker-pink.png', alt: '띠부띠부씰' },
     ],
     [
-      storefront('달빛24', 'open', 0.53, 0.86, {
+      storefront('몽글마트', 'open', 0.53, 0.86, {
         open: imageAsset(
-          './breadnsticker-mint-cs-open.png',
+          'images/breadnsticker/breadnsticker-mint-cs-open.png',
           1536,
           1024,
           [0, 29, 1525, 993],
           '영업 중인 포켓몬빵 편의점',
         ),
         closed: imageAsset(
-          './breadnsticker-mint-cs-normal.png',
+          'images/breadnsticker/breadnsticker-mint-cs-normal.png',
           1536,
           1024,
           [0, 65, 1534, 959],
-          '영업을 마친 포켓몬빵 편의점',
+          '더이상 상품을 판매하지 않는 편의점',
         ),
       }),
       storefront('별빛24', 'soldout', 0.53, 0.86, {
         open: imageAsset(
-          './breadnsticker-mint-cs-open.png',
+          'images/breadnsticker/breadnsticker-mint-cs-open.png',
           1536,
           1024,
           [0, 29, 1525, 993],
           '영업 중인 포켓몬빵 편의점',
         ),
         closed: imageAsset(
-          './breadnsticker-purple-cs-close.png',
+          'images/breadnsticker/breadnsticker-purple-cs-close.png',
           1536,
           1024,
           [0, 0, 1526, 1023],
           '영업을 마친 포켓몬빵 편의점',
         ),
         soldout: imageAsset(
-          './breadnsticker-purple-cs-soldout.png',
+          'images/breadnsticker/breadnsticker-purple-cs-soldout.png',
           1536,
           1024,
           [0, 0, 1535, 1023],
@@ -329,21 +346,21 @@ const trends = [
       '이번 유행, 직접 경험해볼까?',
     ],
     [
-      { src: './tanghulu-strawberry.png', alt: '딸기 탕후루' },
-      { src: './tanghulu-grape.png', alt: '청포도 탕후루' },
-      { src: './tanghulu-orange.png', alt: '귤 탕후루' },
+      { src: 'images/item/tanghulu-strawberry.png', alt: '딸기 탕후루' },
+      { src: 'images/item/tanghulu-grape.png', alt: '청포도 탕후루' },
+      { src: 'images/item/tanghulu-orange.png', alt: '귤 탕후루' },
     ],
     [
       storefront('달콤꼬치', 'open', 0.47, 0.8, {
         open: imageAsset(
-          './tanghulu-brown-open.png',
+          'images/tanghulu/tanghulu-brown-open.png',
           1536,
           1024,
           [0, 0, 1534, 1023],
           '영업 중인 탕후루 가게',
         ),
         closed: imageAsset(
-          './tanghulu-brown-close.png',
+          'images/tanghulu/tanghulu-brown-close.png',
           1536,
           1024,
           [0, 0, 1517, 1009],
@@ -352,14 +369,14 @@ const trends = [
       }),
       storefront('과일별 탕후루', 'open', 0.47, 0.48, {
         open: imageAsset(
-          './tanghulu-purple-open.png',
+          'images/tanghulu/tanghulu-purple-open.png',
           1149,
           1368,
           [34, 49, 1120, 1349],
           '영업 중인 과일별 탕후루 가게',
         ),
         closed: imageAsset(
-          './tanghulu-purple-close.png',
+          'images/tanghulu/tanghulu-purple-close.png',
           1149,
           1368,
           [0, 17, 1132, 1367],
@@ -379,21 +396,21 @@ const trends = [
       '이번 유행, 놓치지 말고 경험해볼까?',
     ],
     [
-      { src: './dubaichoco-broken.png', alt: '두바이 초콜릿' },
-      { src: './dubaichoco-broken-green.png', alt: '피스타치오 두바이 초콜릿' },
-      { src: './dubaichoco-mochi.png', alt: '두바이 쫀득 쿠키' },
+      { src: 'images/item/dubaichoco-broken.png', alt: '두바이 초콜릿' },
+      { src: 'images/item/dubaichoco-broken-green.png', alt: '피스타치오 두바이 초콜릿' },
+      { src: 'images/item/dubaichoco-mochi.png', alt: '두바이 쫀득 쿠키' },
     ],
     [
       storefront('몽글베이크', 'open', 0.62, 0.83, {
         open: imageAsset(
-          './dubaichoco-bakery-open.png',
+          'images/dubaichoco/dubaichoco-bakery-open.png',
           1536,
           1024,
           [0, 0, 1535, 1023],
           '영업 중인 두바이 초콜릿 베이커리',
         ),
         closed: imageAsset(
-          './dubaichoco-bakery-close.png',
+          'images/dubaichoco/dubaichoco-bakery-close.png',
           1536,
           1024,
           [0, 0, 1535, 1007],
@@ -402,14 +419,14 @@ const trends = [
       }),
       storefront('피스타치오 정원', 'open', 0.58, 0.8, {
         open: imageAsset(
-          './dubaichoco-cafe-open.png',
+          'images/dubaichoco/dubaichoco-cafe-open.png',
           1536,
           1024,
           [0, 15, 1521, 1023],
           '영업 중인 두바이 초콜릿 카페',
         ),
         sale: imageAsset(
-          './dubaichoco-cafe-sale.png',
+          'images/dubaichoco/dubaichoco-cafe-sale.png',
           1536,
           1024,
           [0, 0, 1505, 1007],
@@ -418,14 +435,14 @@ const trends = [
       }),
       storefront('온데이24', 'open', 0.6, 0.82, {
         open: imageAsset(
-          './dubaichoco-cs-open.png',
+          'images/dubaichoco/dubaichoco-cs-open.png',
           1536,
           1024,
           [0, 27, 1525, 1023],
           '영업 중인 두바이 초콜릿 편의점',
         ),
         sale: imageAsset(
-          './dubaichoco-cs-sale.png',
+          'images/dubaichoco/dubaichoco-cs-sale.png',
           1536,
           1024,
           [33, 45, 1504, 985],
@@ -445,20 +462,20 @@ const trends = [
       '이번 유행, 직접 경험해볼까?',
     ],
     [
-      { src: './mochi-strawberry.png', alt: '딸기 찹쌀떡' },
-      { src: './mochi-mango.png', alt: '망고 찹쌀떡' },
+      { src: 'images/item/mochi-strawberry.png', alt: '딸기 찹쌀떡' },
+      { src: 'images/item/mochi-mango.png', alt: '망고 찹쌀떡' },
     ],
     [
       storefront('모찌베리', 'open', 0.64, 0.52, {
         open: imageAsset(
-          './mochi-green-open.png',
+          'images/mochi/mochi-green-open.png',
           1158,
           1358,
           [0, 0, 1157, 1357],
           '영업 중인 모찌베리',
         ),
         closed: imageAsset(
-          './mochi-green-close.png',
+          'images/mochi/mochi-green-close.png',
           1158,
           1358,
           [0, 0, 1157, 1357],
@@ -467,14 +484,14 @@ const trends = [
       }),
       storefront('과일 찹쌀떡', 'open', 0.51, 0.72, {
         open: imageAsset(
-          './mochi-pink-open.png',
+          'images/mochi/mochi-pink-open.png',
           1536,
           1024,
           [39, 0, 1471, 989],
           '영업 중인 과일 찹쌀떡 가게',
         ),
         closed: imageAsset(
-          './mochi-pink-close.png',
+          'images/mochi/mochi-pink-close.png',
           1536,
           1024,
           [37, 0, 1469, 997],
@@ -483,21 +500,21 @@ const trends = [
       }),
       storefront('과일온', 'soldout', 0.52, 0.82, {
         open: imageAsset(
-          './mochi-traditional-open.png',
+          'images/mochi/mochi-traditional-open.png',
           1536,
           1024,
           [0, 16, 1535, 1009],
           '영업 중인 과일온',
         ),
         closed: imageAsset(
-          './mochi-traditional-close.png',
+          'images/mochi/mochi-traditional-close.png',
           1536,
           1024,
           [0, 15, 1535, 1009],
           '영업을 마친 과일온',
         ),
         soldout: imageAsset(
-          './mochi-traditional-soldout.png',
+          'images/mochi/mochi-traditional-soldout.png',
           1536,
           1024,
           [0, 15, 1535, 1011],
@@ -517,28 +534,28 @@ const trends = [
       '이번 유행, 직접 경험해볼까?',
     ],
     [
-      { src: './chocomochi-kiwi.png', alt: '키위 초코모찌' },
-      { src: './chocomochi-strawberry.png', alt: '딸기 초코모찌' },
-      { src: './chocomochi-white.png', alt: '화이트 초코모찌' },
+      { src: 'images/item/chocomochi-kiwi.png', alt: '키위 초코모찌' },
+      { src: 'images/item/chocomochi-strawberry.png', alt: '딸기 초코모찌' },
+      { src: 'images/item/chocomochi-white.png', alt: '화이트 초코모찌' },
     ],
     [
       storefront('카카오벨', 'open', 0.58, 0.82, {
         open: imageAsset(
-          './chocomochi-black-open.png',
+          'images/chocomochi/chocomochi-black-open.png',
           1536,
           1024,
           [0, 4, 1511, 1003],
           '영업 중인 카카오벨',
         ),
         closed: imageAsset(
-          './chocomochi-black-close.png',
+          'images/chocomochi/chocomochi-black-close.png',
           1536,
           1024,
           [26, 14, 1519, 999],
           '영업을 마친 카카오벨',
         ),
         soldout: imageAsset(
-          './chocomochi-black-soldout.png',
+          'images/chocomochi/chocomochi-black-soldout.png',
           1536,
           1024,
           [0, 15, 1511, 1023],
@@ -547,21 +564,21 @@ const trends = [
       }),
       storefront('온데이 초코점', 'soldout', 0.58, 0.82, {
         open: imageAsset(
-          './chocomochi-white-open.png',
+          'images/chocomochi/chocomochi-white-open.png',
           1536,
           1024,
           [0, 0, 1535, 1023],
           '영업 중인 초코모찌 가게',
         ),
         closed: imageAsset(
-          './chocomochi-white-close.png',
+          'images/chocomochi/chocomochi-white-close.png',
           1536,
           1024,
           [0, 0, 1535, 1011],
           '영업을 마친 초코모찌 가게',
         ),
         soldout: imageAsset(
-          './chocomochi-white-soldout.png',
+          'images/chocomochi/chocomochi-white-soldout.png',
           1536,
           1024,
           [0, 0, 1535, 1011],
@@ -626,7 +643,7 @@ const timelineItems = [
     year: '2014',
     displayName: '허니버터칩',
     description: '2014년 8월 출시. 3개월 만에 매출 50억 원 돌파와 품귀 현상이 보도됐다.',
-    image: './hpc-package.png',
+    image: 'images/item/hpc-package.png',
     sources: [{
       label: '연합뉴스 · 2014.11.03',
       url: 'https://www.yna.co.kr/view/AKR20141103060500030',
@@ -636,7 +653,7 @@ const timelineItems = [
     year: '2017~2019 무렵',
     displayName: '마라탕',
     description: '재료와 맵기를 고르는 방식, 매운맛이 특징으로 언급됐다.',
-    image: './malatang-a.png',
+    image: 'images/item/malatang-a.png',
     sources: [{
       label: '아트인사이트 · 2019.09.09',
       url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE4wcFZpbk5DMnZWc3ZnTE40Vk02WXV1Nm85LXM2X1lFMHp2SC1mX2tDMVRMSnRYQlBFRGczdTRXUmNjNjhqN0lSdHZIVG9Xc2M5YmpVNGlOZFNGSnhTb0lXdQ?oc=5',
@@ -646,7 +663,7 @@ const timelineItems = [
     year: '2018~2019',
     displayName: '흑당 버블티',
     description: '대만발 흑당 음료가 국내 음료 시장의 화제로 보도됐다.',
-    image: './milktea-a.png',
+    image: 'images/item/milktea-a.png',
     sources: [{
       label: '녹색경제신문 · 2019.12.16',
       url: 'https://news.google.com/rss/articles/CBMiY0FVX3lxTE16X1NzSnBQTGtGZVNPa1ZtSU1KeW53RW9Qb2haT2lhOHJTdEZ3TncxRFVLSVhBUHpiUlpmaVF3Xzd2R0tuanQ3LURHelRnUGJ5N0xSWFNWTVgxUGxOelc1eGZQOA?oc=5',
@@ -656,6 +673,7 @@ const timelineItems = [
     year: '2020',
     displayName: '크로플',
     description: '크루아상 생지를 와플 기계에 굽는 방식이 집콕·홈베이킹과 함께 확산했다.',
+    image: 'images/item/crofle-original.png',
     sources: [{
       label: '헤럴드경제 · 2020.10.09',
       url: 'https://news.google.com/rss/articles/CBMiVEFVX3lxTE96WXpKR0VBY2liMXVia29DMHZGVmZVbi1XamI1cHJBYnFnNHZrUTRxcVRlT3pIQzdtaEVXSk44TlhPZmlkbld3cUxaLWtTNDV2UklCOA?oc=5',
@@ -665,6 +683,7 @@ const timelineItems = [
     year: '2020',
     displayName: '달고나 커피',
     description: '집에서 만드는 레시피와 온라인 공유를 통해 코로나19 시기 확산했다.',
+    image: 'images/item/dalgona-cup.png',
     sources: [{
       label: '푸드아이콘 · 2020.06.16',
       url: 'https://news.google.com/rss/articles/CBMia0FVX3lxTFBRZW5XajY1RUJmNUROaFh0ZGdTc0czT2RCQUJVN2FMVVlJMklIaURnRVRzd3hsOUJuNFhzRGJyeUo1WnFjdDREUWhZTlRHbGlIQXBEZWVWWkY5cTh3WlNIVnJhRlliS3hSdkI4?oc=5',
@@ -674,7 +693,7 @@ const timelineItems = [
     year: '2022년 2월',
     displayName: '포켓몬빵·띠부씰',
     description: '재출시 첫 주 150만 개 이상 판매 보도. 추억과 스티커 수집이 주목을 받았다.',
-    image: './breadnsticker-orange.png',
+    image: 'images/item/breadnsticker-orange.png',
     sources: [{
       label: '녹색경제신문 · 2022.03.03',
       url: 'https://news.google.com/rss/articles/CBMiaEFVX3lxTFBpZS1mQUQ5bGVJUmkxRWY5bFF0OElZQXF0Y0Y3TE5hbjRtSUJpcUxzcFFyUldtbE5PR0tseHZKb0dMY3F5a2thQXNFSHdMckh3Sk9XeXo2WGdSR05XSFQ2TXM1dWNHaW41?oc=5',
@@ -684,7 +703,7 @@ const timelineItems = [
     year: '2023',
     displayName: '탕후루',
     description: '매장과 소비자 관심이 커진 뒤, 관심 하락과 폐업 증가도 보도됐다.',
-    image: './tanghulu-grape.png',
+    image: 'images/item/tanghulu-grape.png',
     sources: [{
       label: 'The PR · 2024.07.02',
       url: 'https://news.google.com/rss/articles/CBMiakFVX3lxTE1VRHpGb1FZRHpBOTExNVZadmxseU9tZE9zZ2V5YllhbVljV2RCcmtnS0RtdmpJX1E0am5qUmQydGZEYTR1ZzNJSUdxNzVJWndEVHhrOG1rUlB1MHF5NEE0bWNyWi00eDJPcUHSAW5BVV95cUxNWnVpaHNZazF3cWxhckNTX1IwV3N3OEF6YUptaUg3dkZQSEprMUJIVmxpRUMyQUVvdUZuZm5qUDJGSzNrcUtUQXFWXzNlQ1lJbFBuQVZFZnUzVTE3OGdBQmdaQzFkd3NfajMyMGFZZw?oc=5',
@@ -694,6 +713,7 @@ const timelineItems = [
     year: '2023년 6월',
     displayName: '먹태깡',
     description: '출시 25일 만에 195만 봉 판매와 품귀 현상이 보도됐다.',
+    image: 'images/item/mchip-package.png',
     sources: [{
       label: '연합뉴스 · 2023.07.21',
       url: 'https://news.google.com/rss/articles/CBMiW0FVX3lxTE1XUWJGMjk5b1JuWmRhUTlIZFlLNHE4R1R3MjlhN0NJWU05cHd3TmNCRlhqaGVRZzZHRUJ2R0Rja0w4c3RRNEFTVmV6ejI3VVpaRWFONTNtQWtnX2vSAWBBVV95cUxOQWF5TGhOTkF0RmlnUUY5ckc3eGZNWEl2cmZFVE5wdUZ4QTZGenpodVlGLWxJTUtjSzRMZVJPUHZGcHQzLU5ESUdDd3pmRW1FTHhHeF9NdW9ac1piMmhoblo?oc=5',
@@ -712,7 +732,7 @@ const timelineItems = [
     year: '2024년 여름',
     displayName: '두바이 초콜릿',
     description: '해외 TikTok 확산 뒤 국내 편의점 제품의 품귀와 판매가 보도됐다.',
-    image: './dubaichoco-mochi.png',
+    image: 'images/item/dubaichoco-mochi.png',
     sources: [
       {
         label: '뉴시스 · 2024.07.08',
@@ -746,7 +766,7 @@ const timelineItems = [
     year: '2025년 하반기~2026년 초',
     displayName: '두쫀쿠',
     description: '두바이 초콜릿을 변형한 디저트가 SNS와 매장 출시를 통해 확산했다.',
-    image: './dubaichoco-broken.png',
+    image: 'images/item/dubaichoco-broken.png',
     sources: [{
       label: '조선비즈 · 2025.12.23',
       url: 'https://news.google.com/rss/articles/CBMihgFBVV95cUxNOWlpNXFGVDFvajZJYm5fQ2NrdWR2bGluSklwa0dISmNEaWVrLUMybTlub3Rhb1F5Z2VKcDVlOHd1enYtOUkyeGUxZ0ltVjVoZWxtQ1EyYTI4UU1yYUFKX205NmZvbFBBLXN4TWhwNHVReG0yeWF0ZEMxMV9BMElvZDdOLVJrd9IBmgFBVV95cUxOSVpremwtbDBXcDFVWnhaOTV1b21zRHN6RC1GM1ZxZFUxVjd2Q0wyQWpRRU0yZUxiM3I2WnVBdF9kSUgtV0czRnFqOGh0b3dHWjZjcDRRaUhfQmRPaHpNQ3ZtNzItWng0cVkzNHEzREl4cUl2dTRON2lOTW5vSXUxRXJJRzRkbklpMFlLOWtz?oc=5',
@@ -765,7 +785,7 @@ const timelineItems = [
     year: '2026년 8~9월',
     displayName: '한정선 과일 찹쌀떡',
     description: 'SNS 화제와 매장 대기 행렬이 보도됐다.',
-    image: './mochi-strawberry.png',
+    image: 'images/item/mochi-strawberry.png',
     sources: [{
       label: '뉴시스 · 2026.10.07',
       url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE5OSEhyY3BUeUZEZFVBc3BSUURSUVJtZGgwNnliNWNYZEx5bEU3bmptSGdDQzlHV3FEYmVuN0N5M25QWWlwOXZpV21kSURLd3dYQUk2Z3lhTWNXN1dqNFZpa9IBeEFVX3lxTE5KV2JvOFliUFhXV3hyM1ZDQjZROHNLNE1xVDRkVmVvLVJ4MUNTV2gxVzdEbkwtSUtEdTRpaFB5Z2JBaTZnTTRZUGxnTjZIMlZEeWV6R3d3d3RtVFU3ZzhLRFU4Q2pidFllQXE4RVhEcWM5WlU1UkE3TQ?oc=5',
@@ -775,7 +795,7 @@ const timelineItems = [
     year: '2026년 9월 이후 보도',
     displayName: '고디바 초코모찌',
     description: '한정 판매와 매장 대기 행렬이 보도됐다.',
-    image: './chocomochi-white.png',
+    image: 'images/item/chocomochi-white.png',
     sources: [{
       label: '연합뉴스TV · 2026.10.10',
       url: 'https://news.google.com/rss/articles/CBMiZ0FVX3lxTFB5d2Vtc1FSSlB2Mm4waVJmeDdQdjByQUxjS1dfRWVNUF9jWHAxeGV0Mk5YUTEyWGRMT3BuYjRvR3RQeDVZc29uNmRwai0tUkhvNVpiMjJvOUllc01MN0N1ZFJfY1B3NE0?oc=5',
@@ -824,7 +844,7 @@ const insightEvidence = {
   impact: [
     {
       title: '소비자 · 기대와 피로',
-      image: './sticker-mint.png',
+      image: 'images/item/sticker-mint.png',
       alt: '띠부씰 아이템',
       detail: '엠브레인 트렌드모니터의 2026년 조사에서 전국 만 13~59세 남녀 1,000명 중 79.0%는 디저트 트렌드가 너무 빠르게 바뀐다고 답했습니다. 58.7%는 유행 디저트를 먹어보고 싶다고 답했고, 50.8%는 SNS 유행 디저트를 근처에서 판매하면 구매해 먹어본다고 답했습니다.',
       source: '조사 기간: 2026년 1월 13~16일. 비율은 해당 조사 응답자 기준입니다.',
@@ -832,7 +852,7 @@ const insightEvidence = {
     },
     {
       title: '상인 · 관심 이후의 운영',
-      image: './trash-poster-a.png',
+      image: 'images/item/trash-poster-a.png',
       alt: '가게 안내지를 그린 프로젝트 이미지',
       detail: '탕후루 업종 사례에서 2023년 신규 매장은 1,352곳, 2024년 상반기 폐업 매장은 196곳으로 보도됐습니다. BC카드 가맹점 매출 지수는 2023년 9월 정점 이후 하락했습니다.',
       source: '탕후루 업종의 개점·폐업 및 매출 변화 사례입니다. 유행이 폐업을 일으켰다고 단정하지 않습니다.',
@@ -840,7 +860,7 @@ const insightEvidence = {
     },
     {
       title: '거리와 환경 · 정리 부담',
-      image: './trash-stick-a.png',
+      image: 'images/item/trash-stick-a.png',
       alt: '꼬치 막대 프로젝트 이미지',
       detail: '2023년 홍대와 대구 동성로 현장 보도에서 버려진 탕후루 꼬치와 컵, 꼬치 분리·수거의 어려움이 확인됐습니다.',
       source: '현장 취재 사례이며 전국 쓰레기 배출량이나 청소 비용으로 일반화하지 않습니다.',
@@ -850,42 +870,56 @@ const insightEvidence = {
   closure: [
     {
       title: '영업 종료 이미지',
-      image: './hpc-orange-cs-close.png',
+      image: 'images/shops/hpc-orange-cs-close.png',
+      beforeImage: 'images/shops/hpc-orange-cs-open.png',
       alt: '실제 점포 사진이 아닌 시뮬레이션용 영업 종료 편의점 이미지',
       detail: '이 그림은 시뮬레이션용 상태 이미지이며 실제 매장 사진이나 특정 점포의 폐업 기록이 아닙니다. 실제 업종 사례는 탕후루 매장의 개·폐업 보도를 참고하세요.',
       source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
       sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: './hpc-orange-cs-close.png' },
+        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/shops/hpc-orange-cs-close.png' },
         ...evidenceSources.merchant,
       ],
     },
     {
       title: '품절 이미지',
-      image: './hpc-green-cs-soldout.png',
+      image: 'images/shops/hpc-green-cs-soldout.png',
+      beforeImage: 'images/shops/hpc-green-cs-open.png',
       alt: '실제 점포 사진이 아닌 시뮬레이션용 품절 편의점 이미지',
       detail: '이 그림은 시뮬레이션용 품절 상태 이미지입니다. 품절을 실제 폐업이나 특정 점포 사례로 해석하지 않습니다.',
       source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
       sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: './hpc-green-cs-soldout.png' },
+        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/shops/hpc-green-cs-soldout.png' },
         ...evidenceSources.merchant,
       ],
     },
     {
       title: '영업 종료 이미지',
-      image: './dubaichoco-bakery-close.png',
+      image: 'images/dubaichoco/dubaichoco-bakery-close.png',
+      beforeImage: 'images/dubaichoco/dubaichoco-bakery-open.png',
       alt: '실제 점포 사진이 아닌 시뮬레이션용 베이커리 영업 종료 이미지',
       detail: '이 그림은 시뮬레이션용 상태 이미지이며 실제 베이커리나 특정 점포의 폐업을 묘사하지 않습니다. 실제 업종 사례는 탕후루 매장의 개·폐업 보도에서 확인할 수 있습니다.',
       source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
       sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: './dubaichoco-bakery-close.png' },
+        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/dubaichoco/dubaichoco-bakery-close.png' },
         ...evidenceSources.merchant,
+      ],
+    },
+    {
+      title: '할인 판매 이미지',
+      image: 'images/dubaichoco/dubaichoco-cafe-sale.png',
+      beforeImage: 'images/dubaichoco/dubaichoco-cafe-open.png',
+      alt: '실제 점포 사진이 아닌 시뮬레이션용 할인 판매 카페 이미지',
+      detail: '이 그림은 시뮬레이션용 할인 상태 이미지이며 실제 특정 카페의 가격이나 판매 상황을 나타내지 않습니다.',
+      source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 실제 매장 사례와는 별개의 그림입니다.',
+      sources: [
+        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/dubaichoco/dubaichoco-cafe-sale.png' },
       ],
     },
   ],
   remnant: [
     {
       title: '거리의 포장 흔적',
-      image: './trash-plastic.png',
+      image: 'images/item/trash-plastic.png',
       alt: '거리 포장 흔적을 표현한 프로젝트 이미지',
       detail: '채널A의 2023년 홍대 현장 보도는 탕후루를 먹고 남은 꼬치와 종이컵이 거리와 쓰레기 주변에 버려진 사례를 전했습니다.',
       source: '홍대 현장 보도 사례이며 전국 배출량이나 청소 비용을 뜻하지 않습니다.',
@@ -893,7 +927,7 @@ const insightEvidence = {
     },
     {
       title: '일회용 컵',
-      image: './trash-plastic-cup.png',
+      image: 'images/item/trash-plastic-cup.png',
       alt: '일회용 컵을 표현한 프로젝트 이미지',
       detail: '대구 동성로 현장 보도에서는 길가와 쓰레기봉투 주변에 탕후루 꼬치와 종이컵이 버려진 사례가 보도됐습니다.',
       source: '2023년 대구 동성로 현장 취재 사례입니다.',
@@ -901,7 +935,7 @@ const insightEvidence = {
     },
     {
       title: '꼬치',
-      image: './trash-stick-a.png',
+      image: 'images/item/trash-stick-a.png',
       alt: '탕후루 꼬치를 표현한 프로젝트 이미지',
       detail: '대구 동성로 환경미화원이 꼬치에 찔린 경험과 꼬치를 분리·수거하는 어려움을 전한 현장 보도가 있습니다.',
       source: '현장 취재 내용이며 전국 청소 인력의 경험이나 비용으로 확대하지 않습니다.',
@@ -909,7 +943,7 @@ const insightEvidence = {
     },
     {
       title: '수거함과 거리 안내',
-      image: './trash-poster-a.png',
+      image: 'images/item/trash-poster-a.png',
       alt: '거리 안내지를 표현한 프로젝트 이미지',
       detail: '현장 보도에는 탕후루 판매점의 꼬치 수거함 설치와 인근 상점의 ‘노탕후루존’ 사례가 소개됐습니다.',
       source: '보도에 나온 현장 사례로, 모든 매장이나 지역의 상황을 뜻하지 않습니다.',
@@ -956,6 +990,7 @@ const shopRecords = trends.flatMap((trend, trendIndex) =>
     ...store,
     trendIndex,
     shopIndex,
+    closeClickCount: 0,
     state: 'open',
     visited: false,
     element: null,
@@ -1008,6 +1043,7 @@ let selectedCharacter = '';
 let selectedCard = null;
 let playerWorldX = 0;
 let cameraX = 0;
+let cloudDriftDistance = 0;
 let movementDirection = 0;
 let walkFrame = 0;
 let walkFrameElapsed = 0;
@@ -1026,14 +1062,13 @@ let messageCallback = null;
 let resultTimer = 0;
 let resultCallback = null;
 let noticeDeadline = 0;
+let shopRetirementDeadline = 0;
 let sceneWidth = window.innerWidth;
 let sceneHeight = window.innerHeight;
 let insightPanels = [];
 let currentInsightIndex = 0;
 let transitionPointerStartX = null;
 let simulationWheelTimer = 0;
-let insightWheelResetTimer = 0;
-let insightWheelLocked = false;
 const heldKeys = new Set();
 
 function showScreen(screenToShow, screenToHide) {
@@ -1045,10 +1080,10 @@ function showScreen(screenToShow, screenToHide) {
 function makeParallaxTiles() {
   parallaxLayers.forEach((layer) => {
     const imagePath = layer.classList.contains('city-layer')
-      ? './be-move-street-city.png'
+      ? 'images/background/be-move-street-city.png'
       : layer.classList.contains('forest-layer')
-        ? './bg-move-street-forest.png'
-        : './bg-move-street-only.png';
+        ? 'images/background/bg-move-street-forest.png'
+        : 'images/background/bg-move-street-only.png';
     for (let index = 0; index < 4; index += 1) {
       const tile = document.createElement('img');
       tile.className = `parallax-tile${index % 2 ? ' is-mirrored' : ''}`;
@@ -1094,10 +1129,10 @@ function applyShopGeometry(button, store) {
 }
 
 function layoutShopWorld() {
-  const shopGap = sceneWidth <= 620
+  const shopGap = (sceneWidth <= 620
     ? Math.max(9, Math.min(sceneWidth * 0.03, 16))
-    : Math.max(15, Math.min(sceneWidth * 0.025, 30));
-  let nextShopLeft = sceneWidth * 0.03;
+    : Math.max(15, Math.min(sceneWidth * 0.025, 30))) * SHOP_DISPLAY_SCALE;
+  let nextShopLeft = sceneWidth * 0.03 * SHOP_DISPLAY_SCALE;
 
   trends.forEach((_, trendIndex) => {
     const trendStores = shopRecords.filter((store) => store.trendIndex === trendIndex);
@@ -1109,7 +1144,7 @@ function layoutShopWorld() {
       const scale = Math.min(
         (sceneHeight * store.heightRatio) / maxContentHeight,
         (sceneWidth * store.widthRatio) / maxContentWidth,
-      );
+      ) * SHOP_DISPLAY_SCALE;
       store.geometry = {
         scale,
         width: maxContentWidth * scale,
@@ -1127,10 +1162,25 @@ function layoutShopWorld() {
 }
 
 function getWorldBoundary() {
-  const nextTrendStore = shopRecords.find((store) => store.trendIndex === currentTrendIndex + 1);
-  if (nextTrendStore) return nextTrendStore.worldLeft;
-  const lastStore = shopRecords[shopRecords.length - 1];
-  return lastStore.worldRight + sceneWidth * 0.3;
+  const unlockedStores = shopRecords.filter(
+    (store) => store.trendIndex <= currentTrendIndex,
+  );
+  const lastUnlockedStore = unlockedStores[unlockedStores.length - 1];
+  if (!lastUnlockedStore) {
+    throw new Error(`Missing shops for trend ${currentTrendIndex}`);
+  }
+  return lastUnlockedStore.worldRight + sceneWidth * 0.3;
+}
+
+function positionClouds() {
+  cloudImages.forEach((cloud) => {
+    const startX = Number(cloud.dataset.startX || parseFloat(cloud.style.left) || 0);
+    const width = cloud.getBoundingClientRect().width || sceneWidth * 0.2;
+    const cameraSpeed = Number(cloud.dataset.cloudSpeed || 0.06);
+    const span = sceneWidth + width;
+    const x = ((startX - cameraX * cameraSpeed - cloudDriftDistance) % span + span) % span - width;
+    cloud.style.left = `${x}px`;
+  });
 }
 
 function renderScene() {
@@ -1155,14 +1205,7 @@ function renderScene() {
     });
   });
 
-  cloudImages.forEach((cloud) => {
-    const startX = Number(cloud.dataset.startX || parseFloat(cloud.style.left) || 0);
-    const width = cloud.getBoundingClientRect().width || sceneWidth * 0.2;
-    const speed = Number(cloud.dataset.cloudSpeed || 0.06);
-    const span = sceneWidth + width;
-    const x = ((startX - cameraX * speed) % span + span) % span - width;
-    cloud.style.left = `${x}px`;
-  });
+  positionClouds();
 }
 
 function setShopImage(store, state) {
@@ -1189,34 +1232,67 @@ function shopStateLabel(state) {
   }[state] || '영업 종료';
 }
 
+function getRetiredShopState(store) {
+  if (store.trendIndex === 0) {
+    return store.shopIndex === 0 ? 'closed' : 'soldout';
+  }
+  if (store.completionState === 'soldout' && store.images.soldout) return 'soldout';
+  if (store.completionState === 'closed' && store.images.closed) return 'closed';
+  if (store.images.closed) return 'closed';
+  if (store.images.soldout) return 'soldout';
+  if (store.images.sale) return 'sale';
+  return store.state;
+}
+
+function retireShop(store) {
+  setShopImage(store, getRetiredShopState(store));
+  store.visited = true;
+  store.element.disabled = true;
+  store.element.setAttribute('aria-disabled', 'true');
+}
+
 function retireTrendShops() {
   activeShops.forEach((store) => {
-    let retiredState;
-    if (store.trendIndex === 0) {
-      retiredState = store.shopIndex === 0 ? 'closed' : 'soldout';
-    } else if (store.completionState === 'soldout' && store.images.soldout) {
-      retiredState = 'soldout';
-    } else if (store.completionState === 'closed' && store.images.closed) {
-      retiredState = 'closed';
-    } else if (store.images.closed) {
-      retiredState = 'closed';
-    } else if (store.images.soldout) {
-      retiredState = 'soldout';
-    } else if (store.images.sale) {
-      retiredState = 'sale';
-    } else {
-      retiredState = store.state;
-    }
-
-    setShopImage(store, retiredState);
-    store.visited = true;
+    retireShop(store);
     store.element.disabled = false;
     store.element.setAttribute('aria-disabled', 'false');
   });
 }
 
+function completeShopSelection(index) {
+  const store = activeShops[index];
+  if (!store || store.visited) return;
+  retireShop(store);
+}
+
+function startShopRetirementWait() {
+  sceneBusy = false;
+  movementDirection = 0;
+  setCharacterSprite('still');
+  if (!hasAvailableOpenShop()) {
+    advanceTrend();
+    return;
+  }
+
+  const wait = SHOP_RETIREMENT_WAIT_MS[currentTrend().id];
+  if (wait === undefined) {
+    throw new Error(`Missing shop retirement wait for ${currentTrend().id}`);
+  }
+  shopRetirementDeadline = performance.now() + wait;
+}
+
+function finishShopRetirementWait() {
+  if (!shopRetirementDeadline || activePrompt >= 0 || sceneBusy) return;
+  shopRetirementDeadline = 0;
+  activeShops.forEach((store) => {
+    if (store.state === 'open' && !store.visited) retireShop(store);
+  });
+  advanceTrend();
+}
+
 function configureTrend(index) {
   currentTrendIndex = index;
+  shopRetirementDeadline = 0;
   const trend = currentTrend();
   const options = choiceOptions[trend.id];
   if (!options) {
@@ -1227,19 +1303,15 @@ function configureTrend(index) {
   shopRecords.forEach((store) => {
     const button = store.element;
     const isCurrent = store.trendIndex === index;
-    button.hidden = store.trendIndex > index;
-    button.disabled = store.trendIndex > index || (isCurrent && store.visited);
+    const isLockedFuture = store.trendIndex > index;
+    button.hidden = isLockedFuture;
+    button.disabled = isLockedFuture || (isCurrent && store.visited);
     button.setAttribute(
       'aria-disabled',
-      String(store.trendIndex > index || (isCurrent && store.visited)),
+      String(isLockedFuture || (isCurrent && store.visited)),
     );
-    if (store.trendIndex > index) return;
-    const stateLabel = {
-      open: '영업 중',
-      soldout: '품절',
-      closed: '영업 종료',
-      sale: '할인 중',
-    }[store.state];
+    if (button.hidden) return;
+    const stateLabel = shopStateLabel(store.state);
     button.setAttribute('aria-label', `${store.name}, ${stateLabel} 가게 선택`);
     button.dataset.state = store.state;
     const asset = store.images[store.state];
@@ -1276,6 +1348,7 @@ function configureTrend(index) {
 function configureScene() {
   playerWorldX = sceneWidth * 0.23;
   cameraX = 0;
+  simulationScreen.classList.remove('is-complete');
   endTransition.hidden = true;
   insightScreen.hidden = true;
   shopRecords.forEach((store) => {
@@ -1283,6 +1356,7 @@ function configureScene() {
     if (!openAsset) {
       throw new Error(`Missing open image for ${store.name}`);
     }
+    store.closeClickCount = 0;
     store.state = 'open';
     store.visited = false;
     store.element.dataset.state = 'open';
@@ -1296,6 +1370,7 @@ function configureScene() {
     cloud.dataset.startX = String(sceneWidth * Number(cloud.dataset.startRatio));
     cloud.style.left = `${Number(cloud.dataset.startX)}px`;
   });
+  cloudDriftDistance = 0;
   movementDirection = 0;
   heldKeys.clear();
   configureTrend(0);
@@ -1315,21 +1390,40 @@ function randomChoice(items) {
 }
 
 function renderEvidenceButtons(kind) {
-  return insightEvidence[kind].map((item, index) => `
-    <button
-      class="evidence-choice"
-      type="button"
-      data-insight-kind="${kind}"
-      data-insight-index="${index}"
-      aria-pressed="false"
-    >
-      <span class="evidence-art">
-        <img src="${item.image}" alt="${item.alt}" loading="lazy" />
-      </span>
-      <span class="evidence-choice-title">${item.title}</span>
-      <span class="evidence-choice-hint">자세히 보기 <span aria-hidden="true">→</span></span>
-    </button>
-  `).join('');
+  return insightEvidence[kind].map((item, index) => {
+    const art = item.beforeImage
+      ? `
+        <span class="evidence-art closure-transition-art">
+          <img src="${item.beforeImage}" alt="시뮬레이션용 영업 중 상태 이미지" loading="lazy" />
+          <span class="closure-transition-arrow" aria-hidden="true">→</span>
+          <img src="${item.image}" alt="${item.alt}" loading="lazy" />
+        </span>
+      `
+      : `
+        <span class="evidence-art">
+          <img src="${item.image}" alt="${item.alt}" loading="lazy" />
+        </span>
+      `;
+    const text = kind === 'remnant'
+      ? ''
+      : `
+        <span class="evidence-choice-title">${item.title}</span>
+        <span class="evidence-choice-hint">자세히 보기 <span aria-hidden="true">→</span></span>
+      `;
+    return `
+      <button
+        class="evidence-choice"
+        type="button"
+        data-insight-kind="${kind}"
+        data-insight-index="${index}"
+        aria-label="${item.title} 정보 보기"
+        aria-pressed="false"
+      >
+        ${art}
+        ${text}
+      </button>
+    `;
+  }).join('');
 }
 
 function renderEvidencePanel(kind) {
@@ -1349,15 +1443,11 @@ function renderEvidencePanel(kind) {
   `;
 }
 
-function buildTimelinePanel(pageIndex) {
-  const firstItemIndex = pageIndex * 3;
-  const items = timelineItems.slice(firstItemIndex, firstItemIndex + 3);
-  const firstNumber = firstItemIndex + 1;
-  const lastNumber = firstItemIndex + items.length;
-  const timelineCards = items.map((item, itemIndex) => `
+function buildTimelinePanel() {
+  const timelineCards = timelineItems.map((item, itemIndex) => `
     <article class="timeline-card">
       <span class="timeline-number" aria-hidden="true">
-        ${String(firstItemIndex + itemIndex + 1).padStart(2, '0')}
+        ${String(itemIndex + 1).padStart(2, '0')}
       </span>
       ${item.image ? `
         <div class="timeline-art">
@@ -1378,27 +1468,80 @@ function buildTimelinePanel(pageIndex) {
       </div>
     </article>
   `).join('');
+  const timelineShops = shopRecords.map((store, index) => {
+    const asset = store.images.open;
+    return `
+      <img
+        class="timeline-shop"
+        data-timeline-shop-index="${index}"
+        src="${asset.src}"
+        alt=""
+        aria-hidden="true"
+        style="aspect-ratio: ${asset.width} / ${asset.height}"
+      />
+    `;
+  }).join('');
 
   return `
     <section
       class="insight-panel timeline-panel"
-      data-insight-title="유행 아이템 연표 ${firstNumber}–${lastNumber}"
-      aria-label="유행 아이템 연표 ${firstNumber}부터 ${lastNumber}"
+      data-insight-title="유행 아이템 시간선"
+      aria-label="시간순으로 이어지는 유행 아이템 시간선"
     >
+      <div class="timeline-street" aria-hidden="true">
+        <div class="timeline-parallax timeline-city" data-parallax-depth="0.18"></div>
+        <div class="timeline-parallax timeline-forest" data-parallax-depth="0.45"></div>
+        <div class="timeline-parallax timeline-sidewalk" data-parallax-depth="1"></div>
+        <div class="timeline-shop-row">${timelineShops}</div>
+      </div>
       <div class="insight-panel-content">
-        <p class="insight-scene-kicker">01 · 유행 아이템 연표 · ${firstNumber}–${lastNumber} / ${timelineItems.length}</p>
-        <h1>${pageIndex === 0 ? '거리 위에 이어진 유행들' : '연표를 이어서 살펴보세요'}</h1>
+        <p class="insight-scene-kicker">01 · 유행 아이템 시간선 · ${timelineItems.length}개 사례</p>
+        <h1>거리 위에 이어진 유행들</h1>
         <p class="insight-lead">
           시기와 확산 요인은 보도에서 확인한 사례만 표시했습니다. 각 카드의 출처를 열어 확인할 수 있습니다.
         </p>
-        <div class="timeline-rail" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="timeline-rail" aria-hidden="true">
+          ${timelineItems.map(() => '<span></span>').join('')}
+        </div>
         <div class="timeline-cards">${timelineCards}</div>
         <p class="insight-source-note">
-          연도는 제품 출시와 유행 확산 시기를 구분해 적었습니다. 아이템 그림은 프로젝트의 실제 이미지 에셋입니다.
+          연도는 제품 출시와 유행 확산 시기를 구분해 적었습니다.
         </p>
       </div>
     </section>
   `;
+}
+
+function layoutTimelinePanel() {
+  const panel = insightTrack.querySelector('.timeline-panel');
+  if (!panel) return;
+  const content = panel.querySelector('.insight-panel-content');
+  const shopRow = panel.querySelector('.timeline-shop-row');
+  const panelWidth = Math.ceil(
+    Math.max(content.scrollWidth, shopRow.scrollWidth) + insightTrack.clientWidth * 0.1,
+  );
+  panel.style.width = `${panelWidth}px`;
+  panel.style.flexBasis = `${panelWidth}px`;
+}
+
+function updateTimelineShopImages() {
+  insightTrack.querySelectorAll('.timeline-shop').forEach((image) => {
+    const store = shopRecords[Number(image.dataset.timelineShopIndex)];
+    const asset = store.images[store.state] || store.images.open;
+    image.src = asset.src;
+    image.style.aspectRatio = `${asset.width} / ${asset.height}`;
+  });
+  layoutTimelinePanel();
+}
+
+function updateTimelineParallax() {
+  const panel = insightTrack.querySelector('.timeline-panel');
+  if (!panel) return;
+  const scrollLeft = insightTrack.scrollLeft;
+  panel.querySelectorAll('[data-parallax-depth]').forEach((layer) => {
+    const depth = Number(layer.dataset.parallaxDepth);
+    layer.style.backgroundPositionX = `${scrollLeft * (1 - depth)}px`;
+  });
 }
 
 function setEvidenceDetail(panel, kind, index) {
@@ -1430,61 +1573,168 @@ function buildInsightPanel(title, className, content) {
   `;
 }
 
+function buildDurationChart() {
+  const rows = trends.map((trend, order) => {
+    const yearLabel = choiceOptions[trend.id].year;
+    const years = yearLabel.match(/\d{4}/g).map(Number);
+    const durations = durationItems.filter((item) =>
+      item.name === trend.name ||
+      (trend.id === 'dubaichoco' && ['두바이 초콜릿', '두쫀쿠'].includes(item.name)),
+    );
+    return {
+      id: trend.id,
+      name: trend.name,
+      yearLabel,
+      yearStart: years[0],
+      yearEnd: years[1] ?? years[0],
+      durations,
+      order,
+    };
+  });
+  const croffle = durationItems.find((item) => item.name === '크로플');
+  const croffleTimeline = timelineItems.find((item) => item.displayName === '크로플');
+  if (croffle && croffleTimeline) {
+    const year = Number(croffleTimeline.year.match(/\d{4}/)?.[0]);
+    rows.push({
+      id: 'croffle',
+      name: croffle.name,
+      yearLabel: croffleTimeline.year,
+      yearStart: year,
+      yearEnd: year,
+      durations: [croffle],
+      order: trends.length,
+    });
+  }
+  rows.sort((a, b) => a.yearStart - b.yearStart || a.order - b.order);
+
+  const firstYear = Math.min(...rows.map((row) => row.yearStart));
+  const lastYear = Math.max(...rows.map((row) => row.yearEnd));
+  const yearSpan = Math.max(1, lastYear - firstYear);
+  const maxDays = Math.max(...durationItems.map((item) => item.days));
+  const yearPosition = (year) => 2 + ((year - firstYear) / yearSpan) * 96;
+  const yearTicks = [];
+  for (let year = firstYear; year <= lastYear; year += 2) yearTicks.push(year);
+  if (yearTicks[yearTicks.length - 1] !== lastYear) yearTicks.push(lastYear);
+
+  const rowMarkup = rows.map((row) => {
+    const position = yearPosition(row.yearStart);
+    const rangeWidth = ((row.yearEnd - row.yearStart) / yearSpan) * 96;
+    const durationSummary = row.durations.length
+      ? row.durations.map((item) => `${item.name} ${item.days}일`).join(' · ')
+      : '관심도 반감기 자료 없음';
+    const measures = row.durations.length
+      ? row.durations.map((item) => `
+        <span class="duration-measure">
+          <span class="duration-measure-name">${item.name}</span>
+          <span class="duration-measure-track" aria-hidden="true">
+            <span style="width: ${(item.days / maxDays) * 100}%"></span>
+          </span>
+          <span class="duration-measure-value">${item.days}일</span>
+        </span>
+      `).join('')
+      : '<span class="duration-no-data">반감기 자료 없음</span>';
+    return `
+      <button
+        class="duration-chart-row"
+        type="button"
+        role="listitem"
+        data-duration-summary="${row.name} · 등장 시기 ${row.yearLabel} · ${durationSummary}"
+        aria-label="${row.name}, 등장 시기 ${row.yearLabel}, ${durationSummary}"
+        aria-pressed="false"
+      >
+        <span class="duration-row-label">
+          <strong>${row.name}</strong>
+          <small>${row.yearLabel}</small>
+        </span>
+        <span class="duration-year-track" aria-hidden="true">
+          ${yearTicks.map((year) => `
+            <span
+              class="duration-year-gridline"
+              style="left: ${yearPosition(year)}%"
+            ></span>
+          `).join('')}
+          ${rangeWidth > 0 ? `
+            <span
+              class="duration-entry-range"
+              style="left: ${position}%; width: ${rangeWidth}%"
+            ></span>
+          ` : ''}
+          <span class="duration-entry-marker" style="left: ${position}%"></span>
+        </span>
+        <span class="duration-measure-list">${measures}</span>
+      </button>
+    `;
+  }).join('');
+  const axisMarkup = yearTicks.map((year) => `
+    <span class="duration-year-tick" style="left: ${yearPosition(year)}%">
+      ${year}
+    </span>
+  `).join('');
+
+  return `
+    <div class="duration-legend" role="list" aria-label="유행 단계 범례">
+      ${lifecycleStages.map((stage, index) => {
+        const phase = ['emergence', 'diffusion', 'peak', 'decline'][index];
+        const label = ['등장기', '확산', '정점기', '하락기'][index];
+        return `
+          <div class="duration-legend-item duration-legend-${phase}" role="listitem">
+            <span class="duration-phase-marker" aria-hidden="true"></span>
+            <span class="duration-legend-copy">
+              <strong>${label}</strong>
+              <small>${stage.copy}</small>
+            </span>
+          </div>
+        `;
+      }).join('')}
+    </div>
+    <div class="duration-chart-frame">
+      <div class="duration-chart-axis" aria-hidden="true">
+        <span class="duration-axis-label">유행 아이템 · 등장 시기</span>
+        <span class="duration-year-axis">${axisMarkup}</span>
+        <span class="duration-axis-label">정점 후 관심도 반감기 <small>0–${maxDays}일</small></span>
+      </div>
+      <div class="duration-chart" role="list" aria-label="유행 등장 시기와 검색 관심도 반감기 비교">
+        ${rowMarkup}
+      </div>
+    </div>
+    <div class="duration-chart-footer">
+      <p class="duration-selection" data-duration-selection aria-live="polite">
+        항목을 선택하면 등장 시기와 확인 가능한 반감기 정보를 강조합니다.
+      </p>
+      <p class="duration-data-note">
+        정점 시기는 항목별 날짜가 제공되지 않아 표시하지 않았습니다. 등장 시기는 기존 시뮬레이션 연도이며, 반감기 자료가 없는 항목은 값을 만들지 않았습니다.
+      </p>
+      <p class="insight-source-note">
+        출처: ${durationSource.label}. 실제 판매 기간이나 유행의 절대 수명이 아닙니다. 원문:
+        <a href="${durationSource.url}" target="_blank" rel="noopener noreferrer">${durationSource.title}</a>.
+      </p>
+    </div>
+  `;
+}
+
 function renderInsightPanels() {
-  const timelinePanels = Math.ceil(timelineItems.length / 3);
-  const firstSectionNumber = timelinePanels + 1;
-  const timelineMarkup = Array.from({ length: timelinePanels }, (_, index) =>
-    buildTimelinePanel(index),
-  ).join('');
+  const firstSectionNumber = 2;
+  const timelineMarkup = buildTimelinePanel();
   const durationMarkup = buildInsightPanel(
     '유행은 얼마나 지속될까?',
     'duration-panel',
     `
-      <p class="insight-scene-kicker">${String(firstSectionNumber).padStart(2, '0')} · 유행의 시간</p>
-      <h1>유행은 얼마나 지속될까?</h1>
-      <p class="insight-lead">
-        아래 수치는 검색 관심도 지표에서 관심이 정점에 오른 뒤 절반으로 낮아지는 기간입니다.
-      </p>
-      <div class="lifecycle-row" role="list" aria-label="유행을 살펴보는 개념 단계">
-        ${lifecycleStages.map((stage, index) => `
-          <div class="lifecycle-step" role="listitem">
-            <span class="lifecycle-index">0${index + 1}</span>
-            <h2>${stage.title}</h2>
-            <p>${stage.copy}</p>
-          </div>
-        `).join('')}
+      <div class="duration-heading">
+        <p class="insight-scene-kicker">${String(firstSectionNumber).padStart(2, '0')} · 유행의 시간</p>
+        <h1>유행은 얼마나 지속될까?</h1>
+        <p class="insight-lead">
+          아래 수치는 검색 관심도 지표에서 관심이 정점에 오른 뒤 절반으로 낮아지는 기간입니다.
+          시간축에는 기존 시뮬레이션 연도를 표시했습니다.
+        </p>
       </div>
-      <div class="duration-records">
-        ${durationItems.map((item) => `
-          <div class="duration-record">
-            <div class="duration-record-heading">
-              <strong>${item.name}</strong>
-              <span>${item.days}일</span>
-            </div>
-            <div
-              class="duration-bar"
-              role="img"
-              aria-label="${item.name} 검색 관심도 반감기 ${item.days}일"
-            >
-              <span style="width: ${(item.days / 163) * 100}%"></span>
-            </div>
-            <a href="${durationSource.url}" target="_blank" rel="noopener noreferrer">
-              출처: ${durationSource.label} ↗
-            </a>
-          </div>
-        `).join('')}
-      </div>
-      <p class="insight-source-note">
-        실제 판매 기간이나 유행의 절대 수명이 아닙니다. 원문:
-        <a href="${durationSource.url}" target="_blank" rel="noopener noreferrer">${durationSource.title}</a>.
-      </p>
+      ${buildDurationChart()}
     `,
   );
   const impactMarkup = buildInsightPanel(
     '이런 유행은 누구에게, 어떤 영향을 남길까?',
     'impact-panel',
     `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 1).padStart(2, '0')} · 유행의 영향</p>
+      <p class="insight-scene-kicker">${String(firstSectionNumber + 2).padStart(2, '0')} · 유행의 영향</p>
       <h1>이런 유행은 누구에게, 어떤 영향을 남길까?</h1>
       <p class="insight-lead">소비자 조사, 탕후루 업종 사례, 거리 현장 보도에서 확인된 내용을 살펴보세요.</p>
       ${renderEvidencePanel('impact')}
@@ -1497,7 +1747,7 @@ function renderInsightPanels() {
     '사라진 가게들과 거리에 남겨진 것들',
     'closure-panel',
     `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 2).padStart(2, '0')} · 가게의 변화</p>
+      <p class="insight-scene-kicker">${String(firstSectionNumber + 1).padStart(2, '0')} · 가게의 변화</p>
       <h1>사라진 가게들과 거리에 남겨진 것들</h1>
       <p class="insight-lead">
         아래 매장 그림은 모두 시뮬레이션용 이미지입니다. 실제 매장 사진이나 특정 점포의 폐업 기록이 아닙니다.
@@ -1586,8 +1836,8 @@ function renderInsightPanels() {
   insightTrack.innerHTML = [
     timelineMarkup,
     durationMarkup,
-    impactMarkup,
     closureMarkup,
+    impactMarkup,
     remnantMarkup,
     speedMarkup,
     summaryMarkup,
@@ -1601,32 +1851,38 @@ function renderInsightPanels() {
   });
   const speedPanel = insightTrack.querySelector('.speed-panel');
   if (speedPanel) setEvidenceDetail(speedPanel, 'speed', 0);
+  layoutTimelinePanel();
   updateInsightProgress();
 }
 
 function updateInsightProgress(index = null) {
   if (!insightPanels.length) return;
-  const current = Math.max(
-    0,
-    Math.min(
-      insightPanels.length - 1,
-      index ?? Math.round(insightTrack.scrollLeft / Math.max(1, insightTrack.clientWidth)),
-    ),
-  );
+  let visiblePanelIndex = currentInsightIndex;
+  if (insightTrack.clientWidth > 0) {
+    const trackLeft = insightTrack.getBoundingClientRect().left;
+    const viewportCenter = insightTrack.scrollLeft + insightTrack.clientWidth / 2;
+    visiblePanelIndex = 0;
+    insightPanels.forEach((panel, panelIndex) => {
+      const panelStart = panel.getBoundingClientRect().left - trackLeft + insightTrack.scrollLeft;
+      if (panelStart <= viewportCenter) visiblePanelIndex = panelIndex;
+    });
+  }
+  const current = Math.max(0, Math.min(insightPanels.length - 1, index ?? visiblePanelIndex));
   currentInsightIndex = current;
   insightProgress.value = current + 1;
   insightProgressLabel.textContent =
     `${String(current + 1).padStart(2, '0')} / ${String(insightPanels.length).padStart(2, '0')}`;
   insightCurrent.textContent = insightPanels[current].dataset.insightTitle;
-  insightPreviousButton.disabled = current === 0;
-  insightNextButton.disabled = current === insightPanels.length - 1;
 }
 
 function moveInsightTo(index, behavior = 'smooth') {
   const nextIndex = Math.max(0, Math.min(insightPanels.length - 1, index));
   currentInsightIndex = nextIndex;
+  const trackLeft = insightTrack.getBoundingClientRect().left;
+  const panelLeft = insightPanels[nextIndex].getBoundingClientRect().left - trackLeft
+    + insightTrack.scrollLeft;
   insightTrack.scrollTo({
-    left: nextIndex * insightTrack.clientWidth,
+    left: panelLeft,
     behavior,
   });
   updateInsightProgress(nextIndex);
@@ -1634,12 +1890,15 @@ function moveInsightTo(index, behavior = 'smooth') {
 
 function startInsightExperience() {
   if (endTransition.hidden || insightPanels.length === 0) return;
+  updateTimelineShopImages();
   endTransition.hidden = true;
   simulationScreen.hidden = true;
   insightScreen.hidden = false;
   currentInsightIndex = 0;
   window.requestAnimationFrame(() => {
+    layoutTimelinePanel();
     insightTrack.scrollTo({ left: 0, behavior: 'instant' });
+    updateTimelineParallax();
     updateInsightProgress();
     insightTrack.focus({ preventScroll: true });
   });
@@ -1788,11 +2047,29 @@ function showTransientMessage(text, duration, callback) {
 }
 
 function showHistoricalNotice(store) {
-  const message = store.state === 'soldout'
-    ? '품절된 상품이다…'
-    : store.state === 'closed'
-      ? '인기가 사라져 폐업했다…'
-      : '더 이상 판매하지 않는다…';
+  let message;
+  if (store.state === 'closed' || store.state === 'close') {
+    store.closeClickCount += 1;
+    message = store.closeClickCount >= 3
+      ? '유행이 지나 사장님은 다른 유행 거리를 찾아 떠났다...\n다음 달 새로운 가게에서 사장님을 또 뵐 수도...?'
+      : randomChoice([
+        '문을 닫았다..',
+        '유행이 지나 장사가 잘 안 팔렸다..',
+      ]);
+  } else if (store.state === 'soldout') {
+    message = randomChoice([
+      '재고가 소진되어 문을 닫았다..',
+      '품절되었다..!',
+    ]);
+  } else if (store.state === 'sale') {
+    message = randomChoice([
+      '유행이 지나 할인 판매를 시작했다.',
+      '유행이 지나 재고가 많이 남았다.',
+      '사장님이 미쳤어요..!\n특별 할인!!',
+    ]);
+  } else {
+    message = '더 이상 판매하지 않는다…';
+  }
   choiceResult.textContent = message;
   choiceResult.hidden = false;
   noticeDeadline = performance.now() + 1_400;
@@ -1814,13 +2091,13 @@ function showSceneMessage(eyebrow, text, duration, callback) {
   if (duration) choiceQuestion.focus();
 }
 
-function showPurchaseExperience() {
+function showPurchaseExperience(onComplete = advanceTrend) {
   const trend = currentTrend();
   showSceneMessage(`${trend.name} 구매 완료`, `${trend.name}을 구매했어요!`, 900, () => {
     if (Math.random() < 0.5) {
-      showSceneMessage('구매 후', randomChoice(experienceScenes), 1_500, advanceTrend);
+      showSceneMessage('구매 후', randomChoice(experienceScenes), 1_500, onComplete);
     } else {
-      advanceTrend();
+      onComplete();
     }
   });
 }
@@ -1859,7 +2136,12 @@ function resolveChoice(action) {
   if (activePrompt < 0) return;
   const { index, kind } = closePrompt();
   if (action === 'buy' || action === 'premium') {
-    showPurchaseExperience();
+    if (kind === 'first' || kind === 'second') {
+      completeShopSelection(index);
+      showPurchaseExperience(startShopRetirementWait);
+    } else {
+      showPurchaseExperience();
+    }
     return;
   }
   if (kind === 'first' && action === 'skip') {
@@ -1867,16 +2149,14 @@ function resolveChoice(action) {
     if (Math.random() < 0.5) {
       showPrompt(index, 'second');
     } else {
-      activeShops[index].visited = true;
-      activeShopElements[index].disabled = true;
-      showTransientMessage('이번 유행은 지나쳤어요.', 1_000, advanceTrend);
+      completeShopSelection(index);
+      showTransientMessage('이번 유행은 지나쳤어요.', 1_000, startShopRetirementWait);
     }
     return;
   }
   if (kind === 'second' && action === 'skip') {
-    activeShops[index].visited = true;
-    activeShopElements[index].disabled = true;
-    showTransientMessage('이번 유행은 지나쳤어요.', 1_000, advanceTrend);
+    completeShopSelection(index);
+    showTransientMessage('이번 유행은 지나쳤어요.', 1_000, startShopRetirementWait);
     return;
   }
   if (kind === 'unavailable') {
@@ -1885,7 +2165,16 @@ function resolveChoice(action) {
 }
 
 function handlePromptTimeout() {
-  closePrompt();
+  const { index, kind } = closePrompt();
+  if (kind === 'first' || kind === 'second') {
+    completeShopSelection(index);
+    showTransientMessage(
+      '선택 시간이 끝났어요. 이번 유행은 지나갑니다.',
+      1_000,
+      startShopRetirementWait,
+    );
+    return;
+  }
   showTransientMessage('선택 시간이 끝났어요. 이번 유행은 지나갑니다.', 1_000, advanceTrend);
 }
 
@@ -1894,6 +2183,7 @@ function showCompletion() {
   movementDirection = 0;
   choiceOverlay.hidden = true;
   choiceResult.hidden = true;
+  simulationScreen.classList.add('is-complete');
   endTransition.hidden = false;
   endQuestion.focus();
 }
@@ -1916,10 +2206,14 @@ function advanceTrend() {
 function restartSimulation() {
   insightScreen.hidden = true;
   endTransition.hidden = true;
+  simulationScreen.classList.remove('is-complete');
   choiceOverlay.hidden = true;
   simulationScreen.classList.remove('is-ready');
   sceneBusy = false;
   activePrompt = -1;
+  shopRecords.forEach((store) => {
+    store.closeClickCount = 0;
+  });
   showScreen(introScreen, simulationScreen);
 }
 
@@ -1933,6 +2227,11 @@ function frameLoop(now) {
   if (!lastFrameTime) lastFrameTime = now;
   const delta = Math.min(50, now - lastFrameTime);
   lastFrameTime = now;
+
+  if (!simulationScreen.hidden && activePrompt < 0 && !sceneBusy) {
+    cloudDriftDistance += (CLOUD_DRIFT_SPEED * delta) / 1000;
+    positionClouds();
+  }
 
   if (
     !simulationScreen.hidden &&
@@ -1987,6 +2286,14 @@ function frameLoop(now) {
     noticeDeadline = 0;
     choiceResult.hidden = true;
   }
+  if (
+    shopRetirementDeadline &&
+    now >= shopRetirementDeadline &&
+    activePrompt < 0 &&
+    !sceneBusy
+  ) {
+    finishShopRetirementWait();
+  }
   window.requestAnimationFrame(frameLoop);
 }
 
@@ -2034,12 +2341,15 @@ confirmButton.addEventListener('click', enterSimulation);
 
 document.addEventListener('keydown', (event) => {
   if (!insightScreen.hidden) {
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') {
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
       event.preventDefault();
-      moveInsightTo(currentInsightIndex + 1);
-    } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+      insightTrack.scrollBy({
+        left: (event.key === 'ArrowRight' ? 1 : -1) * insightTrack.clientWidth * 0.75,
+        behavior: 'smooth',
+      });
+    } else if (event.key === 'PageDown' || event.key === 'PageUp') {
       event.preventDefault();
-      moveInsightTo(currentInsightIndex - 1);
+      moveInsightTo(currentInsightIndex + (event.key === 'PageDown' ? 1 : -1));
     }
     return;
   }
@@ -2122,6 +2432,14 @@ shops.forEach((shop) => {
       record.trendIndex === trendIndex && record.shopIndex === index,
     );
     if (!store || shop.hidden) return;
+    if (
+      shopRetirementDeadline &&
+      performance.now() >= shopRetirementDeadline &&
+      activePrompt < 0 &&
+      !sceneBusy
+    ) {
+      finishShopRetirementWait();
+    }
     if (trendIndex < currentTrendIndex) {
       showHistoricalNotice(store);
       return;
@@ -2160,6 +2478,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 endQuestion.addEventListener('click', startInsightExperience);
+endTransition.querySelector('.end-transition-hint').addEventListener(
+  'click',
+  startInsightExperience,
+);
 endTransition.addEventListener('pointerdown', (event) => {
   transitionPointerStartX = event.clientX;
 });
@@ -2187,28 +2509,34 @@ insightScreen.addEventListener('wheel', (event) => {
     : event.deltaX;
   if (delta === 0) return;
   event.preventDefault();
-  if (!insightWheelLocked) {
-    insightWheelLocked = true;
-    moveInsightTo(currentInsightIndex + (delta > 0 ? 1 : -1));
-  }
-  window.clearTimeout(insightWheelResetTimer);
-  insightWheelResetTimer = window.setTimeout(() => {
-    insightWheelLocked = false;
-  }, 300);
+  insightTrack.scrollLeft += delta;
 }, { passive: false });
 insightTrack.addEventListener('scroll', () => {
-  window.requestAnimationFrame(() => updateInsightProgress());
+  window.requestAnimationFrame(() => {
+    updateInsightProgress();
+    updateTimelineParallax();
+  });
 });
 insightTrack.addEventListener('click', (event) => {
+  const durationRow = event.target.closest('.duration-chart-row');
+  if (durationRow) {
+    const durationChart = durationRow.closest('.duration-chart');
+    durationChart.classList.add('has-selection');
+    durationChart.querySelectorAll('.duration-chart-row').forEach((row) => {
+      row.setAttribute('aria-pressed', String(row === durationRow));
+    });
+    durationRow.closest('.duration-panel')
+      .querySelector('[data-duration-selection]').textContent =
+        durationRow.dataset.durationSummary;
+    return;
+  }
   showInsightDetail(event);
   if (event.target.closest('#insight-replay')) restartSimulation();
 });
-insightPreviousButton.addEventListener('click', () => {
-  moveInsightTo(currentInsightIndex - 1);
-});
-insightNextButton.addEventListener('click', () => {
-  moveInsightTo(currentInsightIndex + 1);
-});
 window.addEventListener('resize', () => {
-  if (!insightScreen.hidden) moveInsightTo(currentInsightIndex, 'auto');
+  if (!insightScreen.hidden) {
+    layoutTimelinePanel();
+    updateTimelineParallax();
+    updateInsightProgress();
+  }
 });
