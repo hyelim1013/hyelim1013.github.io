@@ -1,2542 +1,4462 @@
-const introScreen = document.querySelector('#intro-screen');
-const characterScreen = document.querySelector('#character-screen');
-const simulationScreen = document.querySelector('#simulation-screen');
-const simulationCharacter = document.querySelector('#simulation-character');
-const startButton = document.querySelector('#start-button');
-const backButton = document.querySelector('#back-button');
-const confirmButton = document.querySelector('#confirm-button');
-const selectionNote = document.querySelector('#selection-note');
-const sceneLabel = document.querySelector('#scene-label');
-const shopInstruction = document.querySelector('#shop-instruction');
-const characterCards = [...document.querySelectorAll('.character-card')];
-const choiceOverlay = document.querySelector('#choice-overlay');
-const choiceStoreName = document.querySelector('#choice-store-name');
-const choiceQuestion = document.querySelector('#choice-question');
-const choiceItem = document.querySelector('.choice-item');
-const timerBar = document.querySelector('#timer-bar');
-const timerSeconds = document.querySelector('#timer-seconds');
-const timerProgress = document.querySelector('.choice-timer');
-const choiceTimerRow = document.querySelector('#choice-timer-row');
-const choiceResult = document.querySelector('#choice-result');
-const endTransition = document.querySelector('#end-transition');
-const endQuestion = document.querySelector('#end-question');
-const insightScreen = document.querySelector('#insight-screen');
-const insightTrack = document.querySelector('#insight-track');
-const insightProgress = document.querySelector('#insight-progress');
-const insightProgressLabel = document.querySelector('#insight-progress-label');
-const insightCurrent = document.querySelector('#insight-current');
-const shopWorld = document.querySelector('#shop-world');
-let shops = [];
-const parallaxLayers = [...document.querySelectorAll('.parallax-layer')];
-const cloudImages = [...document.querySelectorAll('.cloud-layer .cloud')];
-const directionButtons = [...document.querySelectorAll('[data-direction]')];
-const choiceActions = document.querySelector('.choice-actions');
-const choices = [...choiceActions.querySelectorAll('.choice-button')];
-
-const characterSprites = {
-  '체리': { still: 'images/character/character-w-s.png', walk: 'images/character/character-w-s-w.png' },
-  '베리': { still: 'images/character/character-m-s.png', walk: 'images/character/character-m-s-w.png' },
-  '포도': { still: 'images/character/character-a-s.png', walk: 'images/character/character-a-s-sw.png' },
-};
-const CHOICE_TIME_MS = 17_000;
-const SHOP_RETIREMENT_WAIT_MS = {
-  hpc: 5_000,
-  buldak: 5_000,
-  macaron: 4_500,
-  malatang: 4_500,
-  breadnsticker: 3_500,
-  tanghulu: 3_500,
-  dubaichoco: 3_000,
-  mochi: 2_000,
-  chocomochi: 1_500,
-};
-const CLOUD_DRIFT_SPEED = Number.parseFloat(
-  getComputedStyle(document.documentElement).getPropertyValue('--cloud-drift-speed'),
-);
-if (!Number.isFinite(CLOUD_DRIFT_SPEED) || CLOUD_DRIFT_SPEED < 0) {
-  throw new Error('Cloud drift speed must be a non-negative number.');
-}
-// Adjust this value to scale every shop, the starting offset, and shop spacing together.
-const SHOP_DISPLAY_SCALE = 0.8;
-const imageAsset = (src, width, height, bounds, alt) => ({
-  src,
-  width,
-  height,
-  bounds,
-  alt,
-});
-const storefront = (name, completionState, heightRatio, widthRatio, images) => ({
-  name,
-  completionState,
-  heightRatio,
-  widthRatio,
-  images,
-});
-const makeTrend = (id, name, duration, sceneLabel, prompts, items, shops) => ({
-  id,
-  name,
-  duration,
-  sceneLabel,
-  prompts,
-  items,
-  shops,
-});
-const trends = [
-  makeTrend(
-    'hpc',
-    '허니버터칩',
-    CHOICE_TIME_MS,
-    '2014 · 새로운 유행이닷!',
-    [
-      'SNS에서 본 허니버터칩을 발견했다! 지금 구매할까?',
-      '허니버터칩, 이때 아니면 언제 먹어볼까?',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [{ src: 'images/item/hpc-package.png', alt: '허니버터칩 과자 봉지' }],
-    [
-      storefront('달밤24', 'open', 0.45, 0.95, {
-        open: imageAsset(
-          'images/shops/hpc-orange-cs-open.png',
-          1916,
-          821,
-          [27, 19, 1883, 802],
-          '허니버터칩을 판매 중인 달밤24 편의점',
-        ),
-        closed: imageAsset(
-          'images/shops/hpc-orange-cs-close.png',
-          1916,
-          821,
-          [0, 0, 1882, 804],
-          '영업을 마친 달밤24 편의점',
-        ),
-      }),
-      storefront('하루24', 'open', 0.45, 0.95, {
-        open: imageAsset(
-          'images/shops/hpc-green-cs-open.png',
-          1919,
-          820,
-          [37, 25, 1886, 801],
-          '허니버터칩을 판매 중인 하루24 편의점',
-        ),
-        soldout: imageAsset(
-          'images/shops/hpc-green-cs-soldout.png',
-          1918,
-          820,
-          [0, 31, 1884, 819],
-          '허니버터칩이 품절된 하루24 편의점',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'buldak',
-    '불닭볶음면',
-    12_000,
-    '유행 2/9 · 불닭볶음면',
-    [
-      '매콤한 불닭볶음면, 지금 도전해볼까?',
-      '이때 아니면 언제 먹어볼까?',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/buldack-a.png', alt: '불닭볶음면' },
-      { src: 'images/item/buldack-b.png', alt: '불닭볶음면' },
-    ],
-    [
-      storefront('불닭 편의점', 'open', 0.52, 0.92, {
-        open: imageAsset(
-          'images/buldack/buldack-orange-cs-open.png',
-          1774,
-          887,
-          [49, 63, 1754, 870],
-          '영업 중인 불닭볶음면 편의점',
-        ),
-        soldout: imageAsset(
-          'images/buldack/buldack-orange-cs-soldout.png',
-          1774,
-          887,
-          [0, 41, 1728, 870],
-          '불닭볶음면이 품절된 편의점',
-        ),
-      }),
-      storefront('매운맛 편의점', 'soldout', 0.52, 0.92, {
-        open: imageAsset(
-          'images/buldack/buldack-green-cs-open.png',
-          1774,
-          887,
-          [47, 17, 1727, 868],
-          '영업 중인 불닭볶음면 편의점',
-        ),
-        soldout: imageAsset(
-          'images/buldack/buldack-green-cs-soldout.png',
-          1774,
-          887,
-          [47, 40, 1726, 872],
-          '불닭볶음면이 품절된 편의점',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'macaron',
-    '마카롱·뚱카롱',
-    11_000,
-    '유행 3/9 · 마카롱·뚱카롱',
-    [
-      '알록달록한 뚱카롱, 먹어볼까?',
-      '이번 유행, 직접 경험해볼까?',
-      '달콤한 마카롱을 지금 사볼까?',
-    ],
-    [
-      { src: 'images/item/macaron-pink.png', alt: '분홍 마카롱' },
-      { src: 'images/item/macaron-mint.png', alt: '민트 마카롱' },
-      { src: 'images/item/macaron-purple.png', alt: '보라 마카롱' },
-      { src: 'images/item/macaron-choco.png', alt: '초콜릿 마카롱' },
-    ],
-    [
-      storefront('마카롱 가게', 'open', 0.49, 0.94, {
-        open: imageAsset(
-          'images/macaron/macaron-green-open.png',
-          1774,
-          887,
-          [0, 14, 1772, 886],
-          '영업 중인 마카롱 가게',
-        ),
-        closed: imageAsset(
-          'images/macaron/macaron-green-close.png',
-          1774,
-          887,
-          [0, 9, 1773, 857],
-          '영업을 마친 마카롱 가게',
-        ),
-      }),
-      storefront('뚱카롱 전문점', 'open', 0.49, 0.94, {
-        open: imageAsset(
-          'images/macaron/macaron-pruple-open.png',
-          1774,
-          887,
-          [0, 11, 1773, 886],
-          '영업 중인 뚱카롱 전문점',
-        ),
-        closed: imageAsset(
-          'images/macaron/macaron-purple-close.png',
-          1774,
-          887,
-          [0, 7, 1773, 856],
-          '영업을 마친 뚱카롱 전문점',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'malatang',
-    '마라탕',
-    10_000,
-    '유행 4/9 · 마라탕',
-    [
-      '얼얼한 마라탕, 오늘 먹어볼까?',
-      '이번 유행의 맛을 직접 느껴볼까?',
-      '마라탕 한 그릇, 도전해볼까?',
-    ],
-    [
-      { src: 'images/item/malatang-a.png', alt: '마라탕 한 그릇' },
-      { src: 'images/item/malatang-b.png', alt: '마라탕 한 그릇' },
-    ],
-    [
-      storefront('마라 식당', 'open', 0.55, 0.82, {
-        open: imageAsset(
-          'images/malatang/malatang-green-open.png',
-          1536,
-          1024,
-          [14, 40, 1519, 1009],
-          '영업 중인 마라탕 식당',
-        ),
-        closed: imageAsset(
-          'images/malatang/malatang-green-close.png',
-          1536,
-          1024,
-          [0, 33, 1520, 1023],
-          '영업을 마친 마라탕 식당',
-        ),
-      }),
-      storefront('마라 상회', 'closed', 0.55, 0.82, {
-        open: imageAsset(
-          'images/malatang/malatang-red-open.png',
-          1536,
-          1024,
-          [0, 0, 1521, 1023],
-          '영업 중인 마라탕 가게',
-        ),
-        closed: imageAsset(
-          'images/malatang/malatang-red-close.png',
-          1536,
-          1024,
-          [0, 21, 1521, 1023],
-          '영업을 마친 마라탕 가게',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'breadnsticker',
-    '포켓몬빵·띠부띠부씰',
-    9_000,
-    '유행 5/9 · 포켓몬빵·띠부띠부씰',
-    [
-      '띠부띠부씰이 궁금해! 포켓몬빵을 살까?',
-      '원하는 스티커가 나올까? 한 번 도전해볼까?',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/breadnsticker-orange.png', alt: '포켓몬빵' },
-      { src: 'images/item/breadnsticker-.yellow.png', alt: '포켓몬빵' },
-      { src: 'images/item/sticker-mint.png', alt: '띠부띠부씰' },
-      { src: 'images/item/sticker-pink.png', alt: '띠부띠부씰' },
-    ],
-    [
-      storefront('몽글마트', 'open', 0.53, 0.86, {
-        open: imageAsset(
-          'images/breadnsticker/breadnsticker-mint-cs-open.png',
-          1536,
-          1024,
-          [0, 29, 1525, 993],
-          '영업 중인 포켓몬빵 편의점',
-        ),
-        closed: imageAsset(
-          'images/breadnsticker/breadnsticker-mint-cs-normal.png',
-          1536,
-          1024,
-          [0, 65, 1534, 959],
-          '더이상 상품을 판매하지 않는 편의점',
-        ),
-      }),
-      storefront('별빛24', 'soldout', 0.53, 0.86, {
-        open: imageAsset(
-          'images/breadnsticker/breadnsticker-mint-cs-open.png',
-          1536,
-          1024,
-          [0, 29, 1525, 993],
-          '영업 중인 포켓몬빵 편의점',
-        ),
-        closed: imageAsset(
-          'images/breadnsticker/breadnsticker-purple-cs-close.png',
-          1536,
-          1024,
-          [0, 0, 1526, 1023],
-          '영업을 마친 포켓몬빵 편의점',
-        ),
-        soldout: imageAsset(
-          'images/breadnsticker/breadnsticker-purple-cs-soldout.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1023],
-          '포켓몬빵이 품절된 편의점',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'tanghulu',
-    '탕후루',
-    8_000,
-    '유행 6/9 · 탕후루',
-    [
-      '반짝이는 탕후루, 지금 먹어볼까?',
-      '과일 탕후루로 달콤한 유행에 합류할까?',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/tanghulu-strawberry.png', alt: '딸기 탕후루' },
-      { src: 'images/item/tanghulu-grape.png', alt: '청포도 탕후루' },
-      { src: 'images/item/tanghulu-orange.png', alt: '귤 탕후루' },
-    ],
-    [
-      storefront('달콤꼬치', 'open', 0.47, 0.8, {
-        open: imageAsset(
-          'images/tanghulu/tanghulu-brown-open.png',
-          1536,
-          1024,
-          [0, 0, 1534, 1023],
-          '영업 중인 탕후루 가게',
-        ),
-        closed: imageAsset(
-          'images/tanghulu/tanghulu-brown-close.png',
-          1536,
-          1024,
-          [0, 0, 1517, 1009],
-          '영업을 마친 탕후루 가게',
-        ),
-      }),
-      storefront('과일별 탕후루', 'open', 0.47, 0.48, {
-        open: imageAsset(
-          'images/tanghulu/tanghulu-purple-open.png',
-          1149,
-          1368,
-          [34, 49, 1120, 1349],
-          '영업 중인 과일별 탕후루 가게',
-        ),
-        closed: imageAsset(
-          'images/tanghulu/tanghulu-purple-close.png',
-          1149,
-          1368,
-          [0, 17, 1132, 1367],
-          '영업을 마친 과일별 탕후루 가게',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'dubaichoco',
-    '두바이초콜릿·두쫀쿠',
-    6_000,
-    '유행 7/9 · 두바이초콜릿·두쫀쿠',
-    [
-      '화제의 두바이 초콜릿, 지금 먹어볼까?',
-      '두쫀쿠를 직접 맛볼 기회야!',
-      '이번 유행, 놓치지 말고 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/dubaichoco-broken.png', alt: '두바이 초콜릿' },
-      { src: 'images/item/dubaichoco-broken-green.png', alt: '피스타치오 두바이 초콜릿' },
-      { src: 'images/item/dubaichoco-mochi.png', alt: '두바이 쫀득 쿠키' },
-    ],
-    [
-      storefront('몽글베이크', 'open', 0.62, 0.83, {
-        open: imageAsset(
-          'images/dubaichoco/dubaichoco-bakery-open.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1023],
-          '영업 중인 두바이 초콜릿 베이커리',
-        ),
-        closed: imageAsset(
-          'images/dubaichoco/dubaichoco-bakery-close.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1007],
-          '영업을 마친 두바이 초콜릿 베이커리',
-        ),
-      }),
-      storefront('피스타치오 정원', 'open', 0.58, 0.8, {
-        open: imageAsset(
-          'images/dubaichoco/dubaichoco-cafe-open.png',
-          1536,
-          1024,
-          [0, 15, 1521, 1023],
-          '영업 중인 두바이 초콜릿 카페',
-        ),
-        sale: imageAsset(
-          'images/dubaichoco/dubaichoco-cafe-sale.png',
-          1536,
-          1024,
-          [0, 0, 1505, 1007],
-          '두바이 초콜릿을 할인 판매 중인 카페',
-        ),
-      }),
-      storefront('온데이24', 'open', 0.6, 0.82, {
-        open: imageAsset(
-          'images/dubaichoco/dubaichoco-cs-open.png',
-          1536,
-          1024,
-          [0, 27, 1525, 1023],
-          '영업 중인 두바이 초콜릿 편의점',
-        ),
-        sale: imageAsset(
-          'images/dubaichoco/dubaichoco-cs-sale.png',
-          1536,
-          1024,
-          [33, 45, 1504, 985],
-          '두바이 초콜릿을 할인 판매 중인 편의점',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'mochi',
-    '한정선·과일찹쌀떡',
-    4_000,
-    '유행 8/9 · 한정선·과일찹쌀떡',
-    [
-      '과일을 넣은 찹쌀떡, 먹어볼까?',
-      '한정선의 과일찹쌀떡을 만났어!',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/mochi-strawberry.png', alt: '딸기 찹쌀떡' },
-      { src: 'images/item/mochi-mango.png', alt: '망고 찹쌀떡' },
-    ],
-    [
-      storefront('모찌베리', 'open', 0.64, 0.52, {
-        open: imageAsset(
-          'images/mochi/mochi-green-open.png',
-          1158,
-          1358,
-          [0, 0, 1157, 1357],
-          '영업 중인 모찌베리',
-        ),
-        closed: imageAsset(
-          'images/mochi/mochi-green-close.png',
-          1158,
-          1358,
-          [0, 0, 1157, 1357],
-          '영업을 마친 모찌베리',
-        ),
-      }),
-      storefront('과일 찹쌀떡', 'open', 0.51, 0.72, {
-        open: imageAsset(
-          'images/mochi/mochi-pink-open.png',
-          1536,
-          1024,
-          [39, 0, 1471, 989],
-          '영업 중인 과일 찹쌀떡 가게',
-        ),
-        closed: imageAsset(
-          'images/mochi/mochi-pink-close.png',
-          1536,
-          1024,
-          [37, 0, 1469, 997],
-          '영업을 마친 과일 찹쌀떡 가게',
-        ),
-      }),
-      storefront('과일온', 'soldout', 0.52, 0.82, {
-        open: imageAsset(
-          'images/mochi/mochi-traditional-open.png',
-          1536,
-          1024,
-          [0, 16, 1535, 1009],
-          '영업 중인 과일온',
-        ),
-        closed: imageAsset(
-          'images/mochi/mochi-traditional-close.png',
-          1536,
-          1024,
-          [0, 15, 1535, 1009],
-          '영업을 마친 과일온',
-        ),
-        soldout: imageAsset(
-          'images/mochi/mochi-traditional-soldout.png',
-          1536,
-          1024,
-          [0, 15, 1535, 1011],
-          '과일 찹쌀떡이 품절된 과일온',
-        ),
-      }),
-    ],
-  ),
-  makeTrend(
-    'chocomochi',
-    '고디바 초코모찌',
-    3_000,
-    '유행 9/9 · 고디바 초코모찌',
-    [
-      '초콜릿과 모찌의 조합, 먹어볼까?',
-      '마지막 유행 상품을 놓치지 않을래?',
-      '이번 유행, 직접 경험해볼까?',
-    ],
-    [
-      { src: 'images/item/chocomochi-kiwi.png', alt: '키위 초코모찌' },
-      { src: 'images/item/chocomochi-strawberry.png', alt: '딸기 초코모찌' },
-      { src: 'images/item/chocomochi-white.png', alt: '화이트 초코모찌' },
-    ],
-    [
-      storefront('카카오벨', 'open', 0.58, 0.82, {
-        open: imageAsset(
-          'images/chocomochi/chocomochi-black-open.png',
-          1536,
-          1024,
-          [0, 4, 1511, 1003],
-          '영업 중인 카카오벨',
-        ),
-        closed: imageAsset(
-          'images/chocomochi/chocomochi-black-close.png',
-          1536,
-          1024,
-          [26, 14, 1519, 999],
-          '영업을 마친 카카오벨',
-        ),
-        soldout: imageAsset(
-          'images/chocomochi/chocomochi-black-soldout.png',
-          1536,
-          1024,
-          [0, 15, 1511, 1023],
-          '초코모찌가 품절된 카카오벨',
-        ),
-      }),
-      storefront('온데이 초코점', 'soldout', 0.58, 0.82, {
-        open: imageAsset(
-          'images/chocomochi/chocomochi-white-open.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1023],
-          '영업 중인 초코모찌 가게',
-        ),
-        closed: imageAsset(
-          'images/chocomochi/chocomochi-white-close.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1011],
-          '영업을 마친 초코모찌 가게',
-        ),
-        soldout: imageAsset(
-          'images/chocomochi/chocomochi-white-soldout.png',
-          1536,
-          1024,
-          [0, 0, 1535, 1011],
-          '초코모찌가 품절된 가게',
-        ),
-      }),
-    ],
-  ),
-];
-
-const choiceOptions = {
-  hpc: {
-    userId: 'hbc',
-    year: '2014',
-    buy: ['구매하자', '앗! 드디어 찾았다!'],
-    skip: ['다음에 살까?', '나중에 사야겠다', '흠… 별로 안 땡겨'],
-  },
-  buldak: {
-    year: '2014',
-    buy: ['이건 먹어봐야지!', '매운맛 도전!', '먹자!!'],
-    skip: ['오늘은 매운 거 말고…', '속이 걱정돼.. 오늘은 다른 거!', '다음에 먹어야겠다'],
-  },
-  macaron: {
-    year: '2018',
-    buy: ['달달한 거 먹자!', '뚱카롱 하나 먹어볼까?'],
-    skip: ['너무 달 것 같아', '가격이 조금 부담돼', '오늘은 참아야겠다'],
-  },
-  malatang: {
-    year: '2017~',
-    buy: ['오늘은 마라탕이다!', '재료 골라서 먹어야지!'],
-    skip: ['오늘은 속 편한 걸 먹자', '맵기가 걱정돼', '다음에 먹어야겠다'],
-  },
-  breadnsticker: {
-    year: '2022',
-    buy: ['띠부씰 뽑아보자!', '이번엔 원하는 캐릭터가 나올지도!'],
-    skip: ['이미 모으는 중인 게 많으니까…', '흠, 그만 사자…', '다음에 사야겠다'],
-  },
-  tanghulu: {
-    year: '2023',
-    buy: ['바삭한 탕후루 먹자!', '오늘은 달콤하게 가자!'],
-    skip: ['너무 달 것 같아', '달달한 건 그만 먹어야겠어', '오늘은 안 먹을래'],
-  },
-  dubaichoco: {
-    year: '2024~2025',
-    buy: ['요즘 유행하는 맛, 궁금해!', '오늘은 특별한 간식 먹자!'],
-    skip: ['가격이 부담돼', '너무 달 것 같아', '유행 지나고 먹어도 되겠지', '너무 비싸..'],
-  },
-  mochi: {
-    year: '2026',
-    buy: ['한정판이면 먹어봐야지!', '과일찹쌀떡 하나 사볼까?'],
-    skip: ['지금은 별로 안 당겨', '생각보다 비쌀 것 같아', '다음에 보면 사야겠다', '가격이..?!'],
-  },
-  chocomochi: {
-    year: '2026',
-    buy: ['초코모찌라니, 궁금해!', '오늘은 고급 간식 먹어보자~!'],
-    skip: ['간식치고 가격이 세네', '다음에 먹자', '오늘은 그냥 지나칠래'],
-  },
-};
-
-const timelineItems = [
-  {
-    year: '2014',
-    displayName: '허니버터칩',
-    description: '2014년 8월 출시. 3개월 만에 매출 50억 원 돌파와 품귀 현상이 보도됐다.',
-    image: 'images/item/hpc-package.png',
-    sources: [{
-      label: '연합뉴스 · 2014.11.03',
-      url: 'https://www.yna.co.kr/view/AKR20141103060500030',
-    }],
-  },
-  {
-    year: '2017~2019 무렵',
-    displayName: '마라탕',
-    description: '재료와 맵기를 고르는 방식, 매운맛이 특징으로 언급됐다.',
-    image: 'images/item/malatang-a.png',
-    sources: [{
-      label: '아트인사이트 · 2019.09.09',
-      url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE4wcFZpbk5DMnZWc3ZnTE40Vk02WXV1Nm85LXM2X1lFMHp2SC1mX2tDMVRMSnRYQlBFRGczdTRXUmNjNjhqN0lSdHZIVG9Xc2M5YmpVNGlOZFNGSnhTb0lXdQ?oc=5',
-    }],
-  },
-  {
-    year: '2018~2019',
-    displayName: '흑당 버블티',
-    description: '대만발 흑당 음료가 국내 음료 시장의 화제로 보도됐다.',
-    image: 'images/item/milktea-a.png',
-    sources: [{
-      label: '녹색경제신문 · 2019.12.16',
-      url: 'https://news.google.com/rss/articles/CBMiY0FVX3lxTE16X1NzSnBQTGtGZVNPa1ZtSU1KeW53RW9Qb2haT2lhOHJTdEZ3TncxRFVLSVhBUHpiUlpmaVF3Xzd2R0tuanQ3LURHelRnUGJ5N0xSWFNWTVgxUGxOelc1eGZQOA?oc=5',
-    }],
-  },
-  {
-    year: '2020',
-    displayName: '크로플',
-    description: '크루아상 생지를 와플 기계에 굽는 방식이 집콕·홈베이킹과 함께 확산했다.',
-    image: 'images/item/crofle-original.png',
-    sources: [{
-      label: '헤럴드경제 · 2020.10.09',
-      url: 'https://news.google.com/rss/articles/CBMiVEFVX3lxTE96WXpKR0VBY2liMXVia29DMHZGVmZVbi1XamI1cHJBYnFnNHZrUTRxcVRlT3pIQzdtaEVXSk44TlhPZmlkbld3cUxaLWtTNDV2UklCOA?oc=5',
-    }],
-  },
-  {
-    year: '2020',
-    displayName: '달고나 커피',
-    description: '집에서 만드는 레시피와 온라인 공유를 통해 코로나19 시기 확산했다.',
-    image: 'images/item/dalgona-cup.png',
-    sources: [{
-      label: '푸드아이콘 · 2020.06.16',
-      url: 'https://news.google.com/rss/articles/CBMia0FVX3lxTFBRZW5XajY1RUJmNUROaFh0ZGdTc0czT2RCQUJVN2FMVVlJMklIaURnRVRzd3hsOUJuNFhzRGJyeUo1WnFjdDREUWhZTlRHbGlIQXBEZWVWWkY5cTh3WlNIVnJhRlliS3hSdkI4?oc=5',
-    }],
-  },
-  {
-    year: '2022년 2월',
-    displayName: '포켓몬빵·띠부씰',
-    description: '재출시 첫 주 150만 개 이상 판매 보도. 추억과 스티커 수집이 주목을 받았다.',
-    image: 'images/item/breadnsticker-orange.png',
-    sources: [{
-      label: '녹색경제신문 · 2022.03.03',
-      url: 'https://news.google.com/rss/articles/CBMiaEFVX3lxTFBpZS1mQUQ5bGVJUmkxRWY5bFF0OElZQXF0Y0Y3TE5hbjRtSUJpcUxzcFFyUldtbE5PR0tseHZKb0dMY3F5a2thQXNFSHdMckh3Sk9XeXo2WGdSR05XSFQ2TXM1dWNHaW41?oc=5',
-    }],
-  },
-  {
-    year: '2023',
-    displayName: '탕후루',
-    description: '매장과 소비자 관심이 커진 뒤, 관심 하락과 폐업 증가도 보도됐다.',
-    image: 'images/item/tanghulu-grape.png',
-    sources: [{
-      label: 'The PR · 2024.07.02',
-      url: 'https://news.google.com/rss/articles/CBMiakFVX3lxTE1VRHpGb1FZRHpBOTExNVZadmxseU9tZE9zZ2V5YllhbVljV2RCcmtnS0RtdmpJX1E0am5qUmQydGZEYTR1ZzNJSUdxNzVJWndEVHhrOG1rUlB1MHF5NEE0bWNyWi00eDJPcUHSAW5BVV95cUxNWnVpaHNZazF3cWxhckNTX1IwV3N3OEF6YUptaUg3dkZQSEprMUJIVmxpRUMyQUVvdUZuZm5qUDJGSzNrcUtUQXFWXzNlQ1lJbFBuQVZFZnUzVTE3OGdBQmdaQzFkd3NfajMyMGFZZw?oc=5',
-    }],
-  },
-  {
-    year: '2023년 6월',
-    displayName: '먹태깡',
-    description: '출시 25일 만에 195만 봉 판매와 품귀 현상이 보도됐다.',
-    image: 'images/item/mchip-package.png',
-    sources: [{
-      label: '연합뉴스 · 2023.07.21',
-      url: 'https://news.google.com/rss/articles/CBMiW0FVX3lxTE1XUWJGMjk5b1JuWmRhUTlIZFlLNHE4R1R3MjlhN0NJWU05cHd3TmNCRlhqaGVRZzZHRUJ2R0Rja0w4c3RRNEFTVmV6ejI3VVpaRWFONTNtQWtnX2vSAWBBVV95cUxOQWF5TGhOTkF0RmlnUUY5ckc3eGZNWEl2cmZFVE5wdUZ4QTZGenpodVlGLWxJTUtjSzRMZVJPUHZGcHQzLU5ESUdDd3pmRW1FTHhHeF9NdW9ac1piMmhoblo?oc=5',
-    }],
-  },
-  {
-    year: '2024',
-    displayName: '요아정',
-    description: '토핑 조합을 고르는 콘텐츠와 SNS 공유가 인기 요인으로 소개됐다.',
-    sources: [{
-      label: '캐릿 · 2024.08.19',
-      url: 'https://news.google.com/rss/articles/CBMiQEFVX3lxTE1YdEI1MkVhOEY1MkhxWlAtbzhBei01bnFtOEY4UTRHRmVSTWd4VmZRZ1ZvQmYzZFU4T1BUSndjSzA?oc=5',
-    }],
-  },
-  {
-    year: '2024년 여름',
-    displayName: '두바이 초콜릿',
-    description: '해외 TikTok 확산 뒤 국내 편의점 제품의 품귀와 판매가 보도됐다.',
-    image: 'images/item/dubaichoco-mochi.png',
-    sources: [
-      {
-        label: '뉴시스 · 2024.07.08',
-        url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE9KTExYSzMxUHM2c3UxY20yemt2Q1ZuN0JRQlZSYnl3UDRDajFpbzBvS2k1c0Eza1dvV0dTc2JBSk1MRXhUekw0SU9VeGpoZURfLVJXNm5LczZyYUJobF91UdIBeEFVX3lxTE0xLTNadGY5NnpaQnZFOHYtdlpyNHA3UW05SElkdTBiRmhtQ3BGYjRFZEpyaG5KQXBlbHFGNm1Bamo3LU1oOXprN19QNmNURGplUndaYm1zdC1lTXNtVGFjRnd2dlZnem1PUmpLcXRrWWlQX1EwcjdXVQ?oc=5',
-      },
-      {
-        label: '머니투데이 · 2024.08.17',
-        url: 'https://news.google.com/rss/articles/CBMiakFVX3lxTE5UYnJoVjNLYUhsZG15d2Q1UnRWMTFNajJuNkV2TUpGMTJITkl0YmhsdFBIZzVzc3pHRVZhQmhBUVI5SlBTSDY2M3lFaXZjbmMtaVoxaW90bGFsRGtLUFFWUmdBNlh4WXNSekHSAW9BVV95cUxPRXVweWNYM3IzbnNmRy0xaHBjdGRyMkNVRVlUX3RMWXdsYmoyQXBrdFRWbklaUGEwV3FUX1FjMnRFSGl1UklTdjBXcUlPQnF0OU1RSEhDNjMwbVF2LUREU2U3NDQ0WU1LODVUd1F5ODg?oc=5',
-      },
-    ],
-  },
-  {
-    year: '2024년 하반기',
-    displayName: '스웨디시 젤리',
-    description: '해외 젤리의 식감·먹방 콘텐츠가 화제가 되고 국내 편의점 판매가 시작됐다.',
-    sources: [{
-      label: '헤럴드경제 · 2024.10.01',
-      url: 'https://news.google.com/rss/articles/CBMiVEFVX3lxTE1JMUJiczVFNmNqc0NoQjVHSmVuSDNWT0pjbzNYLW1TU0Izb2JENm12UE14b2MwUjdkQW4tbWJsZFRJRkpSdDJxQ2VUcEJEcGd0RncycA?oc=5',
-    }],
-  },
-  {
-    year: '2025년 여름',
-    displayName: '컵빙수',
-    description: '메가MGC커피 상품이 출시 뒤 넉 달간 900만 개 판매됐다고 보도됐다.',
-    sources: [{
-      label: '뉴시스 · 2025.09.05',
-      url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE5HbDh1QW4yeXlyVF93UThnS3VtZGVNZmxCeXdkV09oYVlOdlQ2Tjl5NTNrNldtR1ZMdDdJQmtEM3cxSUN0Mi1zUEhMdmIxLVdfT1JodzVnOVY5UDNBcGdNQtIBeEFVX3lxTE1ZLS0wVDNQOHR6YTBVQm9oMURUQlQyWkNaNm8zRmZuZ3BZc0puUmJtWG1NcTN2czJtS285c1VQc3QyWTRaNzBQVlpfYTkwcmtja0FpN2I5Ums5NEpiangyUndhM2tmSnlxRWFfOEtBLUpsUmFaMW5JSA?oc=5',
-    }],
-  },
-  {
-    year: '2025년 하반기~2026년 초',
-    displayName: '두쫀쿠',
-    description: '두바이 초콜릿을 변형한 디저트가 SNS와 매장 출시를 통해 확산했다.',
-    image: 'images/item/dubaichoco-broken.png',
-    sources: [{
-      label: '조선비즈 · 2025.12.23',
-      url: 'https://news.google.com/rss/articles/CBMihgFBVV95cUxNOWlpNXFGVDFvajZJYm5fQ2NrdWR2bGluSklwa0dISmNEaWVrLUMybTlub3Rhb1F5Z2VKcDVlOHd1enYtOUkyeGUxZ0ltVjVoZWxtQ1EyYTI4UU1yYUFKX205NmZvbFBBLXN4TWhwNHVReG0yeWF0ZEMxMV9BMElvZDdOLVJrd9IBmgFBVV95cUxOSVpremwtbDBXcDFVWnhaOTV1b21zRHN6RC1GM1ZxZFUxVjd2Q0wyQWpRRU0yZUxiM3I2WnVBdF9kSUgtV0czRnFqOGh0b3dHWjZjcDRRaUhfQmRPaHpNQ3ZtNzItWng0cVkzNHEzREl4cUl2dTRON2lOTW5vSXUxRXJJRzRkbklpMFlLOWtz?oc=5',
-    }],
-  },
-  {
-    year: '2026',
-    displayName: '우베 상품',
-    description: '국내 출시와 SNS 관심이 언급됐으나, 전국적 유행 시점으로 단정하지 않는다.',
-    sources: [{
-      label: '포항공대신문 · 2026.05.27',
-      url: 'https://news.google.com/rss/articles/CBMibkFVX3lxTE5iRmFKN0lOcTgzZzBEZVJadV9odjg1YzRQeWxRUmRSdkVnN1RPWEZqSHdkSTJIYVN4X0cxcUVEbGwxNjV1VmVxOGVpZnNTOW9WTS1nSDRCWXBtSTJGemd1YWNGM1A2YWRyd0FCNVNR?oc=5',
-    }],
-  },
-  {
-    year: '2026년 8~9월',
-    displayName: '한정선 과일 찹쌀떡',
-    description: 'SNS 화제와 매장 대기 행렬이 보도됐다.',
-    image: 'images/item/mochi-strawberry.png',
-    sources: [{
-      label: '뉴시스 · 2026.10.07',
-      url: 'https://news.google.com/rss/articles/CBMiYEFVX3lxTE5OSEhyY3BUeUZEZFVBc3BSUURSUVJtZGgwNnliNWNYZEx5bEU3bmptSGdDQzlHV3FEYmVuN0N5M25QWWlwOXZpV21kSURLd3dYQUk2Z3lhTWNXN1dqNFZpa9IBeEFVX3lxTE5KV2JvOFliUFhXV3hyM1ZDQjZROHNLNE1xVDRkVmVvLVJ4MUNTV2gxVzdEbkwtSUtEdTRpaFB5Z2JBaTZnTTRZUGxnTjZIMlZEeWV6R3d3d3RtVFU3ZzhLRFU4Q2pidFllQXE4RVhEcWM5WlU1UkE3TQ?oc=5',
-    }],
-  },
-  {
-    year: '2026년 9월 이후 보도',
-    displayName: '고디바 초코모찌',
-    description: '한정 판매와 매장 대기 행렬이 보도됐다.',
-    image: 'images/item/chocomochi-white.png',
-    sources: [{
-      label: '연합뉴스TV · 2026.10.10',
-      url: 'https://news.google.com/rss/articles/CBMiZ0FVX3lxTFB5d2Vtc1FSSlB2Mm4waVJmeDdQdjByQUxjS1dfRWVNUF9jWHAxeGV0Mk5YUTEyWGRMT3BuYjRvR3RQeDVZc29uNmRwai0tUkhvNVpiMjJvOUllc01MN0N1ZFJfY1B3NE0?oc=5',
-    }],
-  },
-];
-
-const durationItems = [
-  { name: '크로플', days: 163 },
-  { name: '탕후루', days: 54 },
-  { name: '두바이 초콜릿', days: 13 },
-  { name: '두쫀쿠', days: 17 },
-];
-const durationSource = {
-  label: '연합뉴스 · 검색 관심도 분석 · 2026.02.08',
-  title: "크로플은 163일, 두쫀쿠는 17일…K-디저트 '반감기 쇼크'",
-  url: 'https://www.yna.co.kr/amp/view/AKR20260206178500004',
-};
-
-const evidenceSources = {
-  consumer: [{
-    label: '엠브레인 트렌드모니터 · 2026 디저트 취식 경험 조사',
-    url: 'https://www.trendmonitor.co.kr/tmweb/trend/allTrend/detail.do?bIdx=3320&trendType=CKOREA',
-  }],
-  merchant: [
-    { label: '국민일보 · 탕후루 신규 매장 보도 · 2024.01.31', url: 'https://www.kmib.co.kr/article/20240131500366' },
-    { label: '한국경제 · 탕후루 폐업 보도 · 2024.07.04', url: 'https://www.hankyung.com/article/2024070434397' },
-    { label: '경향신문 · BC카드 매출·폐업 분석 · 2024.05.28', url: 'https://www.khan.co.kr/article/202405281712001/' },
-  ],
-  environment: [
-    { label: '뉴시스 · 대구 동성로 수거 현장 보도 · 2023.09.17', url: 'https://www.newsis.com/view/NISX20230917_0002453225' },
-    { label: '국민일보 · 탕후루 거리 쓰레기 현장 보도 · 2023.08.17', url: 'https://www.kmib.co.kr/article/20230817500137' },
-    { label: '채널A · “탕후루 들고는 못 들어와요”…쓰레기로 거리 몸살', url: 'https://ichannela.com/news/detail/000000365018.do' },
-  ],
-  recommendations: [{
-    label: 'TikTok 고객지원 · 추천 콘텐츠가 표시되는 방식',
-    url: 'https://support.tiktok.com/ko/using-tiktok/exploring-videos/how-tiktok-recommends-content',
-  }],
-  retail: [{
-    label: '서울신문 · 유행 포착 사흘 뒤 진열대로 · 2026.04.03',
-    url: 'https://www.seoul.co.kr/news/economy/distribution/2026/04/03/20260403032001',
-  }],
-};
-
-const insightEvidence = {
-  impact: [
-    {
-      title: '소비자 · 기대와 피로',
-      image: 'images/item/sticker-mint.png',
-      alt: '띠부씰 아이템',
-      detail: '엠브레인 트렌드모니터의 2026년 조사에서 전국 만 13~59세 남녀 1,000명 중 79.0%는 디저트 트렌드가 너무 빠르게 바뀐다고 답했습니다. 58.7%는 유행 디저트를 먹어보고 싶다고 답했고, 50.8%는 SNS 유행 디저트를 근처에서 판매하면 구매해 먹어본다고 답했습니다.',
-      source: '조사 기간: 2026년 1월 13~16일. 비율은 해당 조사 응답자 기준입니다.',
-      sources: evidenceSources.consumer,
-    },
-    {
-      title: '상인 · 관심 이후의 운영',
-      image: 'images/item/trash-poster-a.png',
-      alt: '가게 안내지를 그린 프로젝트 이미지',
-      detail: '탕후루 업종 사례에서 2023년 신규 매장은 1,352곳, 2024년 상반기 폐업 매장은 196곳으로 보도됐습니다. BC카드 가맹점 매출 지수는 2023년 9월 정점 이후 하락했습니다.',
-      source: '탕후루 업종의 개점·폐업 및 매출 변화 사례입니다. 유행이 폐업을 일으켰다고 단정하지 않습니다.',
-      sources: evidenceSources.merchant,
-    },
-    {
-      title: '거리와 환경 · 정리 부담',
-      image: 'images/item/trash-stick-a.png',
-      alt: '꼬치 막대 프로젝트 이미지',
-      detail: '2023년 홍대와 대구 동성로 현장 보도에서 버려진 탕후루 꼬치와 컵, 꼬치 분리·수거의 어려움이 확인됐습니다.',
-      source: '현장 취재 사례이며 전국 쓰레기 배출량이나 청소 비용으로 일반화하지 않습니다.',
-      sources: evidenceSources.environment,
-    },
-  ],
-  closure: [
-    {
-      title: '영업 종료 이미지',
-      image: 'images/shops/hpc-orange-cs-close.png',
-      beforeImage: 'images/shops/hpc-orange-cs-open.png',
-      alt: '실제 점포 사진이 아닌 시뮬레이션용 영업 종료 편의점 이미지',
-      detail: '이 그림은 시뮬레이션용 상태 이미지이며 실제 매장 사진이나 특정 점포의 폐업 기록이 아닙니다. 실제 업종 사례는 탕후루 매장의 개·폐업 보도를 참고하세요.',
-      source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
-      sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/shops/hpc-orange-cs-close.png' },
-        ...evidenceSources.merchant,
-      ],
-    },
-    {
-      title: '품절 이미지',
-      image: 'images/shops/hpc-green-cs-soldout.png',
-      beforeImage: 'images/shops/hpc-green-cs-open.png',
-      alt: '실제 점포 사진이 아닌 시뮬레이션용 품절 편의점 이미지',
-      detail: '이 그림은 시뮬레이션용 품절 상태 이미지입니다. 품절을 실제 폐업이나 특정 점포 사례로 해석하지 않습니다.',
-      source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
-      sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/shops/hpc-green-cs-soldout.png' },
-        ...evidenceSources.merchant,
-      ],
-    },
-    {
-      title: '영업 종료 이미지',
-      image: 'images/dubaichoco/dubaichoco-bakery-close.png',
-      beforeImage: 'images/dubaichoco/dubaichoco-bakery-open.png',
-      alt: '실제 점포 사진이 아닌 시뮬레이션용 베이커리 영업 종료 이미지',
-      detail: '이 그림은 시뮬레이션용 상태 이미지이며 실제 베이커리나 특정 점포의 폐업을 묘사하지 않습니다. 실제 업종 사례는 탕후루 매장의 개·폐업 보도에서 확인할 수 있습니다.',
-      source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 보도 자료는 그림 속 매장과 무관한 탕후루 업종 사례입니다.',
-      sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/dubaichoco/dubaichoco-bakery-close.png' },
-        ...evidenceSources.merchant,
-      ],
-    },
-    {
-      title: '할인 판매 이미지',
-      image: 'images/dubaichoco/dubaichoco-cafe-sale.png',
-      beforeImage: 'images/dubaichoco/dubaichoco-cafe-open.png',
-      alt: '실제 점포 사진이 아닌 시뮬레이션용 할인 판매 카페 이미지',
-      detail: '이 그림은 시뮬레이션용 할인 상태 이미지이며 실제 특정 카페의 가격이나 판매 상황을 나타내지 않습니다.',
-      source: '이미지 출처: 프로젝트 시뮬레이션 에셋. 실제 매장 사례와는 별개의 그림입니다.',
-      sources: [
-        { label: '시뮬레이션용 이미지 파일 (실제 매장 사진 아님)', url: 'images/dubaichoco/dubaichoco-cafe-sale.png' },
-      ],
-    },
-  ],
-  remnant: [
-    {
-      title: '거리의 포장 흔적',
-      image: 'images/item/trash-plastic.png',
-      alt: '거리 포장 흔적을 표현한 프로젝트 이미지',
-      detail: '채널A의 2023년 홍대 현장 보도는 탕후루를 먹고 남은 꼬치와 종이컵이 거리와 쓰레기 주변에 버려진 사례를 전했습니다.',
-      source: '홍대 현장 보도 사례이며 전국 배출량이나 청소 비용을 뜻하지 않습니다.',
-      sources: [evidenceSources.environment[2]],
-    },
-    {
-      title: '일회용 컵',
-      image: 'images/item/trash-plastic-cup.png',
-      alt: '일회용 컵을 표현한 프로젝트 이미지',
-      detail: '대구 동성로 현장 보도에서는 길가와 쓰레기봉투 주변에 탕후루 꼬치와 종이컵이 버려진 사례가 보도됐습니다.',
-      source: '2023년 대구 동성로 현장 취재 사례입니다.',
-      sources: [evidenceSources.environment[0]],
-    },
-    {
-      title: '꼬치',
-      image: 'images/item/trash-stick-a.png',
-      alt: '탕후루 꼬치를 표현한 프로젝트 이미지',
-      detail: '대구 동성로 환경미화원이 꼬치에 찔린 경험과 꼬치를 분리·수거하는 어려움을 전한 현장 보도가 있습니다.',
-      source: '현장 취재 내용이며 전국 청소 인력의 경험이나 비용으로 확대하지 않습니다.',
-      sources: [evidenceSources.environment[0], evidenceSources.environment[1]],
-    },
-    {
-      title: '수거함과 거리 안내',
-      image: 'images/item/trash-poster-a.png',
-      alt: '거리 안내지를 표현한 프로젝트 이미지',
-      detail: '현장 보도에는 탕후루 판매점의 꼬치 수거함 설치와 인근 상점의 ‘노탕후루존’ 사례가 소개됐습니다.',
-      source: '보도에 나온 현장 사례로, 모든 매장이나 지역의 상황을 뜻하지 않습니다.',
-      sources: [evidenceSources.environment[0], evidenceSources.environment[2]],
-    },
-  ],
-  speed: [
-    {
-      title: '01 · 숏폼·SNS 노출',
-      detail: 'TikTok은 추천 콘텐츠에 시청 시간, 좋아요, 공유, 댓글, 건너뛰기 등 사용자 상호작용 신호가 반영될 수 있다고 설명합니다. 숏폼·SNS 노출은 유행 확산의 가능한 경로로 볼 수 있습니다.',
-      source: '플랫폼의 추천 방식 설명이며, 유행 속도에 대한 인과 효과를 입증한 자료는 아닙니다.',
-      sources: evidenceSources.recommendations,
-    },
-    {
-      title: '02 · 추천 알고리즘',
-      detail: '추천 피드는 이용자의 시청과 반응 신호를 고려해 콘텐츠를 추천할 수 있습니다. 관심 있는 음식 영상에 반복 노출될 가능성을 설명하는 하나의 경로입니다.',
-      source: '추천 신호에 관한 공식 설명을 바탕으로 한 가능한 경로이며, 유행 가속의 단일 원인으로 단정하지 않습니다.',
-      sources: evidenceSources.recommendations,
-    },
-    {
-      title: '03 · 빠른 모방과 생산',
-      detail: '서울신문은 유통업계가 검색 포털·SNS 언급량을 살피고, 일부 상품을 짧은 기간 안에 기획·출시한 사례를 보도했습니다.',
-      source: '편의점 업계의 사례 보도이며, 전체 식품 산업의 평균 출시 기간을 뜻하지 않습니다.',
-      sources: evidenceSources.retail,
-    },
-    {
-      title: '04 · 빠른 대체',
-      detail: '네이버 데이터랩 검색어 추이 분석에서는 크로플·탕후루·두바이 초콜릿·두쫀쿠의 검색 관심도가 정점 이후 서로 다른 기간에 절반 수준으로 낮아졌습니다.',
-      source: '검색 관심도 반감기 비교입니다. 실제 판매 기간이나 새 상품이 관심 하락을 일으켰다는 증거는 아닙니다.',
-      sources: [durationSource],
-    },
-  ],
-};
-
-const lifecycleStages = [
-  { title: '등장', copy: '제품 출시 시기와 유행 시기는 다를 수 있음' },
-  { title: '확산', copy: 'SNS·숏폼·추천 노출은 가능한 경로' },
-  { title: '관심 정점', copy: '검색어 추이 분석에서 비교한 정점' },
-  { title: '관심 하락', copy: '검색 관심도 반감기 기준, 판매 기간과 구분' },
-];
-
-const shopRecords = trends.flatMap((trend, trendIndex) =>
-  trend.shops.map((store, shopIndex) => ({
-    ...store,
-    trendIndex,
-    shopIndex,
-    closeClickCount: 0,
-    state: 'open',
-    visited: false,
-    element: null,
-    geometry: null,
-    worldLeft: 0,
-    worldRight: 0,
-  })),
-);
-
-function createShopButtons() {
-  shops = shopRecords.map((store) => {
-    const button = document.createElement('button');
-    button.className = `shop shop-trend-${store.trendIndex + 1} shop-${store.shopIndex + 1}`;
-    button.type = 'button';
-    button.dataset.trendIndex = String(store.trendIndex);
-    button.dataset.shopIndex = String(store.shopIndex);
-    button.dataset.shop = String(store.shopIndex);
-    button.disabled = true;
-    button.hidden = true;
-
-    const image = document.createElement('img');
-    image.alt = '';
-    image.draggable = false;
-    button.append(image);
-
-    const status = document.createElement('span');
-    status.className = 'shop-status';
-    status.setAttribute('aria-live', 'polite');
-    button.append(status);
-
-    store.element = button;
-    shopWorld.append(button);
-    return button;
-  });
+:root {
+  color-scheme: dark;
+  --ink: #15121b;
+  --cream: #fff1d8;
+  --pink: #ff5d91;
+  --pink-light: #ffb1ca;
+  --yellow: #ffe66d;
+  --character-panel-opacity: 0.4; /* 0은 투명, 1은 불투명 */
+  --choice-result-width: min(620px, calc(100% - 32px));
+  --choice-result-height: auto;
+  --choice-result-horizontal-position: 50%;
+  --choice-result-vertical-position: 63.5%; /* 화면 아래쪽 기준 */
+  --choice-result-font-size: clamp(16px, 2vw, 24px);
+  --sidewalk-image-offset-y: -7.5%; /* bg-move-street-only.png: 음수는 위, 양수는 아래 */
+  --city-image-offset-y: -20%; /* be-move-street-city.png: 음수는 위, 양수는 아래 */
+  --forest-image-offset-y: -11%; /* bg-move-street-forest.png: 음수는 위, 양수는 아래 */
+  --shop-vertical-lift: -20px; /* 모든 가게 공통: 양수는 위, 음수는 아래 */
+  --cloud-drift-speed: 8; /* px/s; 값을 높이면 구름이 더 빠르게 왼쪽으로 이동 */
+  --font-title: 'Black Han Sans', sans-serif;
+  --font-game: 'Jua', sans-serif;
+  --font-reading: 'Gowun Dodum', sans-serif;
 }
 
-const secondQuestions = [
-  '마지막 기회야. 구매할까?',
-  '정말 그냥 지나칠까?',
-  '한 번쯤 경험해볼까?',
-];
-const experienceScenes = [
-  '사진을 찍어 SNS에 올렸다. 반응이 좋다!',
-  '맛있다!',
-  'SNS에 자랑을 했다.',
-  '다른 구매자와 의견을 공유했다!',
-];
-
-let selectedCharacter = '';
-let selectedCard = null;
-let playerWorldX = 0;
-let cameraX = 0;
-let cloudDriftDistance = 0;
-let movementDirection = 0;
-let walkFrame = 0;
-let walkFrameElapsed = 0;
-let lastFrameTime = 0;
-let activePrompt = -1;
-let activeShops = [];
-let activeShopElements = [];
-let currentTrendIndex = 0;
-let promptKind = '';
-let promptStartedAt = 0;
-let promptDuration = 0;
-let secondPromptUsed = false;
-let sceneBusy = false;
-let messageDeadline = 0;
-let messageCallback = null;
-let resultTimer = 0;
-let resultCallback = null;
-let noticeDeadline = 0;
-let shopRetirementDeadline = 0;
-let sceneWidth = window.innerWidth;
-let sceneHeight = window.innerHeight;
-let insightPanels = [];
-let currentInsightIndex = 0;
-let transitionPointerStartX = null;
-let simulationWheelTimer = 0;
-const heldKeys = new Set();
-
-function showScreen(screenToShow, screenToHide) {
-  screenToHide.hidden = true;
-  screenToShow.hidden = false;
-  window.scrollTo({ top: 0, behavior: 'instant' });
+* {
+  box-sizing: border-box;
 }
 
-function makeParallaxTiles() {
-  parallaxLayers.forEach((layer) => {
-    const imagePath = layer.classList.contains('city-layer')
-      ? 'images/background/be-move-street-city.png'
-      : layer.classList.contains('forest-layer')
-        ? 'images/background/bg-move-street-forest.png'
-        : 'images/background/bg-move-street-only.png';
-    for (let index = 0; index < 4; index += 1) {
-      const tile = document.createElement('img');
-      tile.className = `parallax-tile${index % 2 ? ' is-mirrored' : ''}`;
-      tile.src = imagePath;
-      tile.alt = '';
-      tile.setAttribute('aria-hidden', 'true');
-      tile.dataset.tile = String(index);
-      layer.append(tile);
-    }
-  });
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
 }
 
-function refreshSize() {
-  const previousWidth = sceneWidth;
-  sceneWidth = simulationScreen.clientWidth || window.innerWidth;
-  sceneHeight = simulationScreen.clientHeight || window.innerHeight;
-  if (previousWidth > 0 && sceneWidth !== previousWidth) {
-    playerWorldX *= sceneWidth / previousWidth;
-    cloudImages.forEach((cloud) => {
-      cloud.dataset.startX = String(Number(cloud.dataset.startRatio || 0.1) * sceneWidth);
-    });
-  }
-  renderScene();
+body {
+  overflow: hidden;
+  background: #172036;
+  color: #fff;
+  font-family: var(--font-game);
 }
 
-function currentTrend() {
-  return trends[currentTrendIndex];
+button {
+  font: inherit;
 }
 
-function applyShopGeometry(button, store) {
-  const image = button.querySelector('img');
-  const asset = store.images[store.state];
-  const [left, , right, bottom] = asset.bounds;
-  const contentWidth = right - left + 1;
-  const scale = store.geometry.scale;
-  image.style.position = 'absolute';
-  image.style.width = `${asset.width * scale}px`;
-  image.style.height = `${asset.height * scale}px`;
-  image.style.left = `${(store.geometry.width - contentWidth * scale) / 2 - left * scale}px`;
-  image.style.bottom = `${-(asset.height - bottom - 1) * scale}px`;
-  image.style.maxWidth = 'none';
-  image.style.objectFit = 'fill';
+.game,
+.screen {
+  width: 100%;
+  min-height: 100svh;
 }
 
-function layoutShopWorld() {
-  const shopGap = (sceneWidth <= 620
-    ? Math.max(9, Math.min(sceneWidth * 0.03, 16))
-    : Math.max(15, Math.min(sceneWidth * 0.025, 30))) * SHOP_DISPLAY_SCALE;
-  let nextShopLeft = sceneWidth * 0.03 * SHOP_DISPLAY_SCALE;
-
-  trends.forEach((_, trendIndex) => {
-    const trendStores = shopRecords.filter((store) => store.trendIndex === trendIndex);
-    trendStores.forEach((store) => {
-      const button = store.element;
-      const assets = Object.values(store.images);
-      const maxContentWidth = Math.max(...assets.map((asset) => asset.bounds[2] - asset.bounds[0] + 1));
-      const maxContentHeight = Math.max(...assets.map((asset) => asset.bounds[3] - asset.bounds[1] + 1));
-      const scale = Math.min(
-        (sceneHeight * store.heightRatio) / maxContentHeight,
-        (sceneWidth * store.widthRatio) / maxContentWidth,
-      ) * SHOP_DISPLAY_SCALE;
-      store.geometry = {
-        scale,
-        width: maxContentWidth * scale,
-        height: maxContentHeight * scale,
-      };
-      button.style.width = `${store.geometry.width}px`;
-      button.style.height = `${store.geometry.height}px`;
-      applyShopGeometry(button, store);
-      store.worldLeft = nextShopLeft;
-      store.worldRight = nextShopLeft + store.geometry.width;
-      button.dataset.worldX = String((store.worldLeft + store.worldRight) / 2);
-      nextShopLeft = store.worldRight + shopGap;
-    });
-  });
+.screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 32px 24px;
+  animation: screen-in 500ms ease both;
 }
 
-function getWorldBoundary() {
-  const unlockedStores = shopRecords.filter(
-    (store) => store.trendIndex <= currentTrendIndex,
-  );
-  const lastUnlockedStore = unlockedStores[unlockedStores.length - 1];
-  if (!lastUnlockedStore) {
-    throw new Error(`Missing shops for trend ${currentTrendIndex}`);
-  }
-  return lastUnlockedStore.worldRight + sceneWidth * 0.3;
+.screen[hidden] {
+  display: none;
 }
 
-function positionClouds() {
-  cloudImages.forEach((cloud) => {
-    const startX = Number(cloud.dataset.startX || parseFloat(cloud.style.left) || 0);
-    const width = cloud.getBoundingClientRect().width || sceneWidth * 0.2;
-    const cameraSpeed = Number(cloud.dataset.cloudSpeed || 0.06);
-    const span = sceneWidth + width;
-    const x = ((startX - cameraX * cameraSpeed - cloudDriftDistance) % span + span) % span - width;
-    cloud.style.left = `${x}px`;
-  });
+.scene-background,
+.scene-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
 }
 
-function renderScene() {
-  layoutShopWorld();
-  const targetScreenX = sceneWidth * 0.68;
-  const maxCameraX = Math.max(0, getWorldBoundary() - sceneWidth - 2);
-  const maxPlayerWorldX = maxCameraX + targetScreenX;
-  playerWorldX = Math.max(sceneWidth * 0.04, Math.min(maxPlayerWorldX, playerWorldX));
-  cameraX = Math.max(0, Math.min(maxCameraX, playerWorldX - targetScreenX));
-  shopRecords.forEach((store) => {
-    store.element.style.left = `${store.worldLeft - cameraX}px`;
-  });
-  const playerScreenX = Math.max(0, Math.min(sceneWidth, playerWorldX - cameraX));
-  simulationCharacter.style.left = `${playerScreenX}px`;
-  simulationCharacter.style.transform = `translateX(-50%) scaleX(${movementDirection < 0 ? -1 : 1})`;
-
-  parallaxLayers.forEach((layer) => {
-    const depth = Number(layer.dataset.depth || 1);
-    const offset = (cameraX * depth) % (sceneWidth * 2);
-    [...layer.querySelectorAll('.parallax-tile')].forEach((tile) => {
-      tile.style.left = `${Number(tile.dataset.tile) * sceneWidth - offset}px`;
-    });
-  });
-
-  positionClouds();
+.scene-background {
+  background-image: url('../assets/bg-town-shops.webp');
+  background-position: center 54%;
+  background-size: cover;
+  transform: scale(1.015);
 }
 
-function setShopImage(store, state) {
-  const asset = store.images[state];
-  if (!asset) {
-    throw new Error(`Missing ${state} image for ${store.name}`);
-  }
-  const button = store.element;
-  store.state = state;
-  button.dataset.state = state;
-  button.setAttribute('aria-label', `${store.name}, ${shopStateLabel(state)} 가게 선택`);
-  const image = button.querySelector('img');
-  image.src = asset.src;
-  image.alt = asset.alt;
-  applyShopGeometry(button, store);
+.scene-shade {
+  z-index: -1;
+  background: rgb(4 8 18 / 48%);
 }
 
-function shopStateLabel(state) {
-  return {
-    open: '영업 중',
-    soldout: '품절',
-    closed: '영업 종료',
-    sale: '할인 중',
-  }[state] || '영업 종료';
+.intro-content {
+  display: flex;
+  width: min(100%, 1050px);
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(55px, 8vh, 92px);
+  text-align: center;
 }
 
-function getRetiredShopState(store) {
-  if (store.trendIndex === 0) {
-    return store.shopIndex === 0 ? 'closed' : 'soldout';
-  }
-  if (store.completionState === 'soldout' && store.images.soldout) return 'soldout';
-  if (store.completionState === 'closed' && store.images.closed) return 'closed';
-  if (store.images.closed) return 'closed';
-  if (store.images.soldout) return 'soldout';
-  if (store.images.sale) return 'sale';
-  return store.state;
+.eyebrow,
+.key-hint,
+.version-label {
+  font-family: var(--font-game);
+  text-transform: uppercase;
 }
 
-function retireShop(store) {
-  setShopImage(store, getRetiredShopState(store));
-  store.visited = true;
-  store.element.disabled = true;
-  store.element.setAttribute('aria-disabled', 'true');
+.eyebrow {
+  margin: 0 0 20px;
+  color: #fff1be;
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: 0.08em;
+  text-shadow: 2px 2px 0 #26304c;
 }
 
-function retireTrendShops() {
-  activeShops.forEach((store) => {
-    retireShop(store);
-    store.element.disabled = false;
-    store.element.setAttribute('aria-disabled', 'false');
-  });
+.game-title {
+  max-width: 100%;
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-size: clamp(50px, 9vw, 138px);
+  font-weight: 400;
+  letter-spacing: -0.055em;
+  line-height: 1.16;
+  white-space: nowrap;
+  -webkit-text-stroke: clamp(2px, 0.45vw, 7px) #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 7px 0 #35456e, 0 13px 0 rgb(15 20 34 / 70%);
 }
 
-function completeShopSelection(index) {
-  const store = activeShops[index];
-  if (!store || store.visited) return;
-  retireShop(store);
+.pixel-button {
+  position: relative;
+  display: inline-flex;
+  min-width: 300px;
+  min-height: 94px;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  border: 0;
+  padding: 17px 42px;
+  background: linear-gradient(#ff9bb9 0 12%, #ff5288 12% 73%, #dc3269 73% 100%);
+  box-shadow:
+    0 0 0 5px #23152c,
+    0 0 0 10px #ffe66d,
+    0 0 0 14px #29192c,
+    0 15px 0 14px rgb(16 18 34 / 66%),
+    inset 0 5px 0 rgb(255 255 255 / 45%),
+    inset 0 -7px 0 rgb(119 25 61 / 34%);
+  color: #281520;
+  cursor: pointer;
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+  transition: transform 140ms ease, filter 140ms ease;
 }
 
-function startShopRetirementWait() {
-  sceneBusy = false;
-  movementDirection = 0;
-  setCharacterSprite('still');
-  if (!hasAvailableOpenShop()) {
-    advanceTrend();
-    return;
+.pixel-button::before {
+  position: absolute;
+  z-index: -1;
+  inset: 12px 15px;
+  border: 4px solid #fff2d6;
+  background: linear-gradient(#fff8e9, #f9dcae);
+  content: '';
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+}
+
+.pixel-button span:first-child {
+  position: relative;
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1;
+}
+
+.button-arrow {
+  position: relative;
+  color: #ec4b7c;
+  font-size: 15px;
+}
+
+.pixel-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-4px);
+}
+
+.pixel-button:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.pixel-button:focus-visible,
+.character-card:focus-visible,
+.text-button:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 8px;
+}
+
+.pixel-button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.55) brightness(0.8);
+}
+
+.character-content {
+  width: min(100%, 940px);
+  padding: clamp(22px, 4vw, 42px);
+  border: 4px solid rgb(255 241 216 / 92%);
+  background: rgb(16 24 42 / var(--character-panel-opacity));
+  box-shadow: 0 10px 0 rgb(8 12 24 / 55%), 0 0 0 5px rgb(27 31 54 / 88%);
+  text-align: center;
+}
+
+.character-content h2 {
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-weight: 400;
+  font-size: clamp(34px, 6vw, 68px);
+  line-height: 1.25;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 #35456e;
+}
+
+.character-copy {
+  margin: 16px 0 34px;
+  font-size: clamp(15px, 2vw, 21px);
+  text-shadow: 0 2px 4px #161b2b;
+}
+
+.character-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.character-card {
+  display: flex;
+  min-height: 220px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 4px solid #fff0d0;
+  background: rgb(22 28 48 / 86%);
+  box-shadow: 0 8px 0 #28213b, 0 0 0 4px #292039;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.character-card:hover {
+  transform: translateY(-5px);
+}
+
+.character-card.is-selected {
+  border-color: var(--yellow);
+  background: rgb(96 57 90 / 94%);
+  box-shadow:
+    0 8px 0 #28213b,
+    0 0 0 4px #ffe66d,
+    0 0 25px rgb(255 230 109 / 35%);
+}
+
+.character-icon {
+  display: grid;
+  width: 84px;
+  height: 90px;
+  flex: 0 0 84px;
+  place-items: center;
+  overflow: hidden;
+  border: 3px solid #fff0d0;
+  background: #bde8ff;
+  image-rendering: pixelated;
+}
+
+.character-icon svg {
+  display: block;
+  width: 74px;
+  height: 82px;
+  shape-rendering: crispEdges;
+}
+
+.character-icon-person {
+  background: #f7c9ae;
+}
+
+.character-icon-friend {
+  background: #d4eea4;
+}
+
+.character-icon-alien {
+  background: #c7c5ff;
+}
+
+.character-name {
+  font-size: 25px;
+}
+
+.character-caption {
+  color: #e8e4f3;
+  font-size: 14px;
+}
+
+.character-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 35px;
+  margin-top: 34px;
+}
+
+.confirm-button {
+  min-width: 240px;
+  min-height: 76px;
+}
+
+.confirm-button span:first-child {
+  font-size: 26px;
+}
+
+.text-button {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font-size: 17px;
+  text-shadow: 0 2px 4px #111;
+}
+
+.text-button:hover {
+  color: var(--yellow);
+}
+
+.selection-note {
+  min-height: 1.4em;
+  margin: 22px 0 0;
+  color: #fff2c5;
+  font-size: 16px;
+  text-shadow: 0 2px 4px #141821;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
   }
 
-  const wait = SHOP_RETIREMENT_WAIT_MS[currentTrend().id];
-  if (wait === undefined) {
-    throw new Error(`Missing shop retirement wait for ${currentTrend().id}`);
+  to {
+    opacity: 1;
   }
-  shopRetirementDeadline = performance.now() + wait;
 }
 
-function finishShopRetirementWait() {
-  if (!shopRetirementDeadline || activePrompt >= 0 || sceneBusy) return;
-  shopRetirementDeadline = 0;
-  activeShops.forEach((store) => {
-    if (store.state === 'open' && !store.visited) retireShop(store);
-  });
-  advanceTrend();
-}
-
-function configureTrend(index) {
-  currentTrendIndex = index;
-  shopRetirementDeadline = 0;
-  const trend = currentTrend();
-  const options = choiceOptions[trend.id];
-  if (!options) {
-    throw new Error(`Missing choice options for ${trend.id}`);
-  }
-  activeShops = shopRecords.filter((store) => store.trendIndex === index);
-  activeShopElements = activeShops.map((store) => store.element);
-  shopRecords.forEach((store) => {
-    const button = store.element;
-    const isCurrent = store.trendIndex === index;
-    const isLockedFuture = store.trendIndex > index;
-    button.hidden = isLockedFuture;
-    button.disabled = isLockedFuture || (isCurrent && store.visited);
-    button.setAttribute(
-      'aria-disabled',
-      String(isLockedFuture || (isCurrent && store.visited)),
-    );
-    if (button.hidden) return;
-    const stateLabel = shopStateLabel(store.state);
-    button.setAttribute('aria-label', `${store.name}, ${stateLabel} 가게 선택`);
-    button.dataset.state = store.state;
-    const asset = store.images[store.state];
-    const image = button.querySelector('img');
-    image.src = asset.src;
-    image.alt = asset.alt;
-    button.querySelector('.shop-status').textContent = '';
-  });
-  shopWorld.setAttribute('aria-label', `${trend.name} 구간까지 열린 거리`);
-  sceneLabel.textContent = options.year;
-  sceneLabel.dataset.trendId = trend.id;
-  sceneLabel.dataset.userId = options.userId || trend.id;
-  shopInstruction.textContent = '원하는 가게를 클릭하세요!';
-  choiceItem.src = trend.items[0].src;
-  choiceItem.alt = trend.items[0].alt;
-  choiceOverlay.hidden = true;
-  choiceOverlay.classList.remove('is-urgent');
-  choiceResult.hidden = true;
-  choiceActions.hidden = false;
-  choiceTimerRow.hidden = false;
-  activePrompt = -1;
-  promptKind = '';
-  promptDuration = 0;
-  secondPromptUsed = false;
-  sceneBusy = false;
-  messageDeadline = 0;
-  messageCallback = null;
-  resultTimer = 0;
-  resultCallback = null;
-  noticeDeadline = 0;
-  choiceResult.hidden = true;
-}
-
-function configureScene() {
-  playerWorldX = sceneWidth * 0.23;
-  cameraX = 0;
-  simulationScreen.classList.remove('is-complete');
-  endTransition.hidden = true;
-  insightScreen.hidden = true;
-  shopRecords.forEach((store) => {
-    const openAsset = store.images.open;
-    if (!openAsset) {
-      throw new Error(`Missing open image for ${store.name}`);
-    }
-    store.closeClickCount = 0;
-    store.state = 'open';
-    store.visited = false;
-    store.element.dataset.state = 'open';
-    const image = store.element.querySelector('img');
-    image.src = openAsset.src;
-    image.alt = openAsset.alt;
-  });
-  const cloudStartRatios = [0.07, 0.68, 0.35, 0.82];
-  cloudImages.forEach((cloud, index) => {
-    cloud.dataset.startRatio = String(cloudStartRatios[index] || 0.1);
-    cloud.dataset.startX = String(sceneWidth * Number(cloud.dataset.startRatio));
-    cloud.style.left = `${Number(cloud.dataset.startX)}px`;
-  });
-  cloudDriftDistance = 0;
-  movementDirection = 0;
-  heldKeys.clear();
-  configureTrend(0);
-  renderScene();
-  setCharacterSprite('still');
-}
-
-function setCharacterSprite(type) {
-  const sprite = characterSprites[selectedCharacter];
-  if (!sprite) return;
-  simulationCharacter.src = type === 'walk' ? sprite.walk : sprite.still;
-  simulationCharacter.classList.add('is-visible');
-}
-
-function randomChoice(items) {
-  return items[Math.floor(Math.random() * items.length)];
-}
-
-function renderEvidenceButtons(kind) {
-  return insightEvidence[kind].map((item, index) => {
-    const art = item.beforeImage
-      ? `
-        <span class="evidence-art closure-transition-art">
-          <img src="${item.beforeImage}" alt="시뮬레이션용 영업 중 상태 이미지" loading="lazy" />
-          <span class="closure-transition-arrow" aria-hidden="true">→</span>
-          <img src="${item.image}" alt="${item.alt}" loading="lazy" />
-        </span>
-      `
-      : `
-        <span class="evidence-art">
-          <img src="${item.image}" alt="${item.alt}" loading="lazy" />
-        </span>
-      `;
-    const text = kind === 'remnant'
-      ? ''
-      : `
-        <span class="evidence-choice-title">${item.title}</span>
-        <span class="evidence-choice-hint">자세히 보기 <span aria-hidden="true">→</span></span>
-      `;
-    return `
-      <button
-        class="evidence-choice"
-        type="button"
-        data-insight-kind="${kind}"
-        data-insight-index="${index}"
-        aria-label="${item.title} 정보 보기"
-        aria-pressed="false"
-      >
-        ${art}
-        ${text}
-      </button>
-    `;
-  }).join('');
-}
-
-function renderEvidencePanel(kind) {
-  return `
-    <div class="evidence-layout" data-evidence-panel="${kind}">
-      <div class="evidence-list" role="group" aria-label="선택 가능한 관점">
-        ${renderEvidenceButtons(kind)}
-      </div>
-      <aside class="evidence-detail" aria-live="polite" aria-atomic="true">
-        <p class="detail-overline">선택한 관점</p>
-        <h2 data-evidence-title></h2>
-        <p class="detail-copy" data-evidence-copy></p>
-        <p class="detail-source" data-evidence-source></p>
-        <div class="detail-source-links" data-evidence-links aria-label="자료 출처"></div>
-      </aside>
-    </div>
-  `;
-}
-
-function buildTimelinePanel() {
-  const timelineCards = timelineItems.map((item, itemIndex) => `
-    <article class="timeline-card">
-      <span class="timeline-number" aria-hidden="true">
-        ${String(itemIndex + 1).padStart(2, '0')}
-      </span>
-      ${item.image ? `
-        <div class="timeline-art">
-          <img src="${item.image}" alt="" loading="lazy" />
-        </div>
-      ` : ''}
-      <div class="timeline-copy">
-        <p class="timeline-year">${item.year}</p>
-        <h2>${item.displayName}</h2>
-        <p>${item.description}</p>
-        <div class="timeline-sources" aria-label="${item.displayName} 출처">
-          ${item.sources.map((source) => `
-            <a href="${source.url}" target="_blank" rel="noopener noreferrer">
-              출처: ${source.label} ↗
-            </a>
-          `).join('')}
-        </div>
-      </div>
-    </article>
-  `).join('');
-  const timelineShops = shopRecords.map((store, index) => {
-    const asset = store.images.open;
-    return `
-      <img
-        class="timeline-shop"
-        data-timeline-shop-index="${index}"
-        src="${asset.src}"
-        alt=""
-        aria-hidden="true"
-        style="aspect-ratio: ${asset.width} / ${asset.height}"
-      />
-    `;
-  }).join('');
-
-  return `
-    <section
-      class="insight-panel timeline-panel"
-      data-insight-title="유행 아이템 시간선"
-      aria-label="시간순으로 이어지는 유행 아이템 시간선"
-    >
-      <div class="timeline-street" aria-hidden="true">
-        <div class="timeline-parallax timeline-city" data-parallax-depth="0.18"></div>
-        <div class="timeline-parallax timeline-forest" data-parallax-depth="0.45"></div>
-        <div class="timeline-parallax timeline-sidewalk" data-parallax-depth="1"></div>
-        <div class="timeline-shop-row">${timelineShops}</div>
-      </div>
-      <div class="insight-panel-content">
-        <p class="insight-scene-kicker">01 · 유행 아이템 시간선 · ${timelineItems.length}개 사례</p>
-        <h1>거리 위에 이어진 유행들</h1>
-        <p class="insight-lead">
-          시기와 확산 요인은 보도에서 확인한 사례만 표시했습니다. 각 카드의 출처를 열어 확인할 수 있습니다.
-        </p>
-        <div class="timeline-rail" aria-hidden="true">
-          ${timelineItems.map(() => '<span></span>').join('')}
-        </div>
-        <div class="timeline-cards">${timelineCards}</div>
-        <p class="insight-source-note">
-          연도는 제품 출시와 유행 확산 시기를 구분해 적었습니다.
-        </p>
-      </div>
-    </section>
-  `;
-}
-
-function layoutTimelinePanel() {
-  const panel = insightTrack.querySelector('.timeline-panel');
-  if (!panel) return;
-  const content = panel.querySelector('.insight-panel-content');
-  const shopRow = panel.querySelector('.timeline-shop-row');
-  const panelWidth = Math.ceil(
-    Math.max(content.scrollWidth, shopRow.scrollWidth) + insightTrack.clientWidth * 0.1,
-  );
-  panel.style.width = `${panelWidth}px`;
-  panel.style.flexBasis = `${panelWidth}px`;
-}
-
-function updateTimelineShopImages() {
-  insightTrack.querySelectorAll('.timeline-shop').forEach((image) => {
-    const store = shopRecords[Number(image.dataset.timelineShopIndex)];
-    const asset = store.images[store.state] || store.images.open;
-    image.src = asset.src;
-    image.style.aspectRatio = `${asset.width} / ${asset.height}`;
-  });
-  layoutTimelinePanel();
-}
-
-function updateTimelineParallax() {
-  const panel = insightTrack.querySelector('.timeline-panel');
-  if (!panel) return;
-  const scrollLeft = insightTrack.scrollLeft;
-  panel.querySelectorAll('[data-parallax-depth]').forEach((layer) => {
-    const depth = Number(layer.dataset.parallaxDepth);
-    layer.style.backgroundPositionX = `${scrollLeft * (1 - depth)}px`;
-  });
-}
-
-function setEvidenceDetail(panel, kind, index) {
-  const item = insightEvidence[kind]?.[index];
-  if (!item || !panel) return;
-  panel.querySelector('[data-evidence-title]').textContent = item.title;
-  panel.querySelector('[data-evidence-copy]').textContent = item.detail;
-  panel.querySelector('[data-evidence-source]').textContent = item.source;
-  const sourceLinks = panel.querySelector('[data-evidence-links]');
-  sourceLinks.replaceChildren();
-  (item.sources ?? []).forEach((source) => {
-    const link = document.createElement('a');
-    link.href = source.url;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.textContent = `출처: ${source.label} ↗`;
-    sourceLinks.append(link);
-  });
-  panel.querySelectorAll(`[data-insight-kind="${kind}"]`).forEach((button) => {
-    button.setAttribute('aria-pressed', String(Number(button.dataset.insightIndex) === index));
-  });
-}
-
-function buildInsightPanel(title, className, content) {
-  return `
-    <section class="insight-panel ${className}" data-insight-title="${title}">
-      <div class="insight-panel-content">${content}</div>
-    </section>
-  `;
-}
-
-function buildDurationChart() {
-  const rows = trends.map((trend, order) => {
-    const yearLabel = choiceOptions[trend.id].year;
-    const years = yearLabel.match(/\d{4}/g).map(Number);
-    const durations = durationItems.filter((item) =>
-      item.name === trend.name ||
-      (trend.id === 'dubaichoco' && ['두바이 초콜릿', '두쫀쿠'].includes(item.name)),
-    );
-    return {
-      id: trend.id,
-      name: trend.name,
-      yearLabel,
-      yearStart: years[0],
-      yearEnd: years[1] ?? years[0],
-      durations,
-      order,
-    };
-  });
-  const croffle = durationItems.find((item) => item.name === '크로플');
-  const croffleTimeline = timelineItems.find((item) => item.displayName === '크로플');
-  if (croffle && croffleTimeline) {
-    const year = Number(croffleTimeline.year.match(/\d{4}/)?.[0]);
-    rows.push({
-      id: 'croffle',
-      name: croffle.name,
-      yearLabel: croffleTimeline.year,
-      yearStart: year,
-      yearEnd: year,
-      durations: [croffle],
-      order: trends.length,
-    });
-  }
-  rows.sort((a, b) => a.yearStart - b.yearStart || a.order - b.order);
-
-  const firstYear = Math.min(...rows.map((row) => row.yearStart));
-  const lastYear = Math.max(...rows.map((row) => row.yearEnd));
-  const yearSpan = Math.max(1, lastYear - firstYear);
-  const maxDays = Math.max(...durationItems.map((item) => item.days));
-  const yearPosition = (year) => 2 + ((year - firstYear) / yearSpan) * 96;
-  const yearTicks = [];
-  for (let year = firstYear; year <= lastYear; year += 2) yearTicks.push(year);
-  if (yearTicks[yearTicks.length - 1] !== lastYear) yearTicks.push(lastYear);
-
-  const rowMarkup = rows.map((row) => {
-    const position = yearPosition(row.yearStart);
-    const rangeWidth = ((row.yearEnd - row.yearStart) / yearSpan) * 96;
-    const durationSummary = row.durations.length
-      ? row.durations.map((item) => `${item.name} ${item.days}일`).join(' · ')
-      : '관심도 반감기 자료 없음';
-    const measures = row.durations.length
-      ? row.durations.map((item) => `
-        <span class="duration-measure">
-          <span class="duration-measure-name">${item.name}</span>
-          <span class="duration-measure-track" aria-hidden="true">
-            <span style="width: ${(item.days / maxDays) * 100}%"></span>
-          </span>
-          <span class="duration-measure-value">${item.days}일</span>
-        </span>
-      `).join('')
-      : '<span class="duration-no-data">반감기 자료 없음</span>';
-    return `
-      <button
-        class="duration-chart-row"
-        type="button"
-        role="listitem"
-        data-duration-summary="${row.name} · 등장 시기 ${row.yearLabel} · ${durationSummary}"
-        aria-label="${row.name}, 등장 시기 ${row.yearLabel}, ${durationSummary}"
-        aria-pressed="false"
-      >
-        <span class="duration-row-label">
-          <strong>${row.name}</strong>
-          <small>${row.yearLabel}</small>
-        </span>
-        <span class="duration-year-track" aria-hidden="true">
-          ${yearTicks.map((year) => `
-            <span
-              class="duration-year-gridline"
-              style="left: ${yearPosition(year)}%"
-            ></span>
-          `).join('')}
-          ${rangeWidth > 0 ? `
-            <span
-              class="duration-entry-range"
-              style="left: ${position}%; width: ${rangeWidth}%"
-            ></span>
-          ` : ''}
-          <span class="duration-entry-marker" style="left: ${position}%"></span>
-        </span>
-        <span class="duration-measure-list">${measures}</span>
-      </button>
-    `;
-  }).join('');
-  const axisMarkup = yearTicks.map((year) => `
-    <span class="duration-year-tick" style="left: ${yearPosition(year)}%">
-      ${year}
-    </span>
-  `).join('');
-
-  return `
-    <div class="duration-legend" role="list" aria-label="유행 단계 범례">
-      ${lifecycleStages.map((stage, index) => {
-        const phase = ['emergence', 'diffusion', 'peak', 'decline'][index];
-        const label = ['등장기', '확산', '정점기', '하락기'][index];
-        return `
-          <div class="duration-legend-item duration-legend-${phase}" role="listitem">
-            <span class="duration-phase-marker" aria-hidden="true"></span>
-            <span class="duration-legend-copy">
-              <strong>${label}</strong>
-              <small>${stage.copy}</small>
-            </span>
-          </div>
-        `;
-      }).join('')}
-    </div>
-    <div class="duration-chart-frame">
-      <div class="duration-chart-axis" aria-hidden="true">
-        <span class="duration-axis-label">유행 아이템 · 등장 시기</span>
-        <span class="duration-year-axis">${axisMarkup}</span>
-        <span class="duration-axis-label">정점 후 관심도 반감기 <small>0–${maxDays}일</small></span>
-      </div>
-      <div class="duration-chart" role="list" aria-label="유행 등장 시기와 검색 관심도 반감기 비교">
-        ${rowMarkup}
-      </div>
-    </div>
-    <div class="duration-chart-footer">
-      <p class="duration-selection" data-duration-selection aria-live="polite">
-        항목을 선택하면 등장 시기와 확인 가능한 반감기 정보를 강조합니다.
-      </p>
-      <p class="duration-data-note">
-        정점 시기는 항목별 날짜가 제공되지 않아 표시하지 않았습니다. 등장 시기는 기존 시뮬레이션 연도이며, 반감기 자료가 없는 항목은 값을 만들지 않았습니다.
-      </p>
-      <p class="insight-source-note">
-        출처: ${durationSource.label}. 실제 판매 기간이나 유행의 절대 수명이 아닙니다. 원문:
-        <a href="${durationSource.url}" target="_blank" rel="noopener noreferrer">${durationSource.title}</a>.
-      </p>
-    </div>
-  `;
-}
-
-function renderInsightPanels() {
-  const firstSectionNumber = 2;
-  const timelineMarkup = buildTimelinePanel();
-  const durationMarkup = buildInsightPanel(
-    '유행은 얼마나 지속될까?',
-    'duration-panel',
-    `
-      <div class="duration-heading">
-        <p class="insight-scene-kicker">${String(firstSectionNumber).padStart(2, '0')} · 유행의 시간</p>
-        <h1>유행은 얼마나 지속될까?</h1>
-        <p class="insight-lead">
-          아래 수치는 검색 관심도 지표에서 관심이 정점에 오른 뒤 절반으로 낮아지는 기간입니다.
-          시간축에는 기존 시뮬레이션 연도를 표시했습니다.
-        </p>
-      </div>
-      ${buildDurationChart()}
-    `,
-  );
-  const impactMarkup = buildInsightPanel(
-    '이런 유행은 누구에게, 어떤 영향을 남길까?',
-    'impact-panel',
-    `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 2).padStart(2, '0')} · 유행의 영향</p>
-      <h1>이런 유행은 누구에게, 어떤 영향을 남길까?</h1>
-      <p class="insight-lead">소비자 조사, 탕후루 업종 사례, 거리 현장 보도에서 확인된 내용을 살펴보세요.</p>
-      ${renderEvidencePanel('impact')}
-      <p class="insight-source-note">
-        소비자 수치는 전국 만 13~59세 남녀 1,000명의 2026년 조사 응답입니다. 상인 수치는 탕후루 업종 사례, 환경 내용은 홍대·대구 동성로 현장 보도입니다.
-      </p>
-    `,
-  );
-  const closureMarkup = buildInsightPanel(
-    '사라진 가게들과 거리에 남겨진 것들',
-    'closure-panel',
-    `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 1).padStart(2, '0')} · 가게의 변화</p>
-      <h1>사라진 가게들과 거리에 남겨진 것들</h1>
-      <p class="insight-lead">
-        아래 매장 그림은 모두 시뮬레이션용 이미지입니다. 실제 매장 사진이나 특정 점포의 폐업 기록이 아닙니다.
-      </p>
-      ${renderEvidencePanel('closure')}
-      <p class="insight-source-note">
-        실제 업종 변화 사례:
-        <a href="https://www.khan.co.kr/article/202405281712001/" target="_blank" rel="noopener noreferrer">경향신문 · 탕후루 매출·폐업 분석</a>
-        · <a href="https://www.hankyung.com/article/2024070434397" target="_blank" rel="noopener noreferrer">한국경제 · 탕후루 매장 폐업 보도</a>.
-        두 보도는 탕후루 업종 사례이며, 옆의 시뮬레이션 이미지와는 별개의 자료입니다.
-      </p>
-    `,
-  );
-  const remnantMarkup = buildInsightPanel(
-    '남겨진 것들',
-    'remnant-panel',
-    `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 3).padStart(2, '0')} · 거리의 흔적</p>
-      <h1>남겨진 것들</h1>
-      <p class="insight-lead">
-        흔적을 선택하면 홍대·대구 동성로의 탕후루 쓰레기와 수거 관련 현장 보도를 확인할 수 있습니다.
-      </p>
-      ${renderEvidencePanel('remnant')}
-      <p class="insight-source-note">
-        현장 사례를 전국 쓰레기 배출량이나 청소 비용으로 환산하지 않았습니다. 카드별 출처에서 취재 지역과 내용을 확인할 수 있습니다.
-      </p>
-    `,
-  );
-  const speedMarkup = buildInsightPanel(
-    '유행은 왜 점점 빨라질까?',
-    'speed-panel',
-    `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 4).padStart(2, '0')} · 유행이 빨라지는 이유</p>
-      <h1>유행은 왜 점점 빨라질까?</h1>
-      <p class="insight-lead">
-        공식 플랫폼 설명과 보도된 유통업계 사례를 바탕으로 가능한 확산 경로를 살펴봅니다. 각 단계는 인과관계를 입증하는 설명이 아닙니다.
-      </p>
-      <div class="speed-flow" role="group" aria-label="유행 가속 과정">
-        ${insightEvidence.speed.map((item, index) => `
-          <button
-            class="speed-step"
-            type="button"
-            data-insight-kind="speed"
-            data-insight-index="${index}"
-            aria-pressed="false"
-          >
-            <span class="speed-number">0${index + 1}</span>
-            <span class="speed-title">${item.title.slice(5)}</span>
-          </button>
-        `).join('')}
-      </div>
-      <div class="speed-detail evidence-detail" aria-live="polite" aria-atomic="true">
-        <p class="detail-overline">선택한 단계</p>
-        <h2 data-evidence-title></h2>
-        <p class="detail-copy" data-evidence-copy></p>
-        <p class="detail-source" data-evidence-source></p>
-        <div class="detail-source-links" data-evidence-links aria-label="자료 출처"></div>
-      </div>
-      <p class="insight-source-note">
-        추천 신호·유통업계 사례·검색 관심도 자료를 함께 제시하지만, 어느 한 요인이 유행 속도를 직접 만들었다고 단정하지 않습니다.
-      </p>
-    `,
-  );
-  const summaryMarkup = buildInsightPanel(
-    '마지막 정리',
-    'summary-panel',
-    `
-      <p class="insight-scene-kicker">${String(firstSectionNumber + 5).padStart(2, '0')} · 돌아보기</p>
-      <h1>유행은 지나가도, 질문은 남습니다.</h1>
-      <p class="insight-lead">
-        확인된 유행 사례를 따라 걸으며 소비자의 선택, 가게의 변화, 거리의 흔적을 살펴봤습니다.
-      </p>
-      <div class="summary-points">
-        <p><span>01</span> 2026년 소비자 조사에서는 유행 디저트에 대한 관심과 빠른 변화에 대한 피로가 함께 나타났습니다.</p>
-        <p><span>02</span> 탕후루 업종의 개·폐업 및 카드 매출 변화는 특정 업종 사례로 살펴봐야 합니다.</p>
-        <p><span>03</span> 홍대·대구 동성로 현장 보도는 거리의 꼬치·컵과 수거 어려움을 전했지만, 전국 수치로 일반화할 수 없습니다.</p>
-      </div>
-      <p class="summary-question">다음 유행을 만났을 때, 무엇을 더 살펴보고 싶나요?</p>
-      <p class="insight-source-note">
-        기간 수치의 정의와 한계는 <a href="${durationSource.url}" target="_blank" rel="noopener noreferrer">연합뉴스 보도</a>에서 확인할 수 있습니다.
-      </p>
-      <button class="summary-replay" id="insight-replay" type="button">시뮬레이션 다시 하기</button>
-    `,
-  );
-
-  insightTrack.innerHTML = [
-    timelineMarkup,
-    durationMarkup,
-    closureMarkup,
-    impactMarkup,
-    remnantMarkup,
-    speedMarkup,
-    summaryMarkup,
-  ].join('');
-  insightPanels = [...insightTrack.querySelectorAll('.insight-panel')];
-  insightProgress.max = insightPanels.length;
-  insightPanels.forEach((panel, index) => {
-    panel.dataset.insightIndex = String(index);
-    const kind = panel.querySelector('[data-evidence-panel]')?.dataset.evidencePanel;
-    if (kind) setEvidenceDetail(panel, kind, 0);
-  });
-  const speedPanel = insightTrack.querySelector('.speed-panel');
-  if (speedPanel) setEvidenceDetail(speedPanel, 'speed', 0);
-  layoutTimelinePanel();
-  updateInsightProgress();
-}
-
-function updateInsightProgress(index = null) {
-  if (!insightPanels.length) return;
-  let visiblePanelIndex = currentInsightIndex;
-  if (insightTrack.clientWidth > 0) {
-    const trackLeft = insightTrack.getBoundingClientRect().left;
-    const viewportCenter = insightTrack.scrollLeft + insightTrack.clientWidth / 2;
-    visiblePanelIndex = 0;
-    insightPanels.forEach((panel, panelIndex) => {
-      const panelStart = panel.getBoundingClientRect().left - trackLeft + insightTrack.scrollLeft;
-      if (panelStart <= viewportCenter) visiblePanelIndex = panelIndex;
-    });
-  }
-  const current = Math.max(0, Math.min(insightPanels.length - 1, index ?? visiblePanelIndex));
-  currentInsightIndex = current;
-  insightProgress.value = current + 1;
-  insightProgressLabel.textContent =
-    `${String(current + 1).padStart(2, '0')} / ${String(insightPanels.length).padStart(2, '0')}`;
-  insightCurrent.textContent = insightPanels[current].dataset.insightTitle;
-}
-
-function moveInsightTo(index, behavior = 'smooth') {
-  const nextIndex = Math.max(0, Math.min(insightPanels.length - 1, index));
-  currentInsightIndex = nextIndex;
-  const trackLeft = insightTrack.getBoundingClientRect().left;
-  const panelLeft = insightPanels[nextIndex].getBoundingClientRect().left - trackLeft
-    + insightTrack.scrollLeft;
-  insightTrack.scrollTo({
-    left: panelLeft,
-    behavior,
-  });
-  updateInsightProgress(nextIndex);
-}
-
-function startInsightExperience() {
-  if (endTransition.hidden || insightPanels.length === 0) return;
-  updateTimelineShopImages();
-  endTransition.hidden = true;
-  simulationScreen.hidden = true;
-  insightScreen.hidden = false;
-  currentInsightIndex = 0;
-  window.requestAnimationFrame(() => {
-    layoutTimelinePanel();
-    insightTrack.scrollTo({ left: 0, behavior: 'instant' });
-    updateTimelineParallax();
-    updateInsightProgress();
-    insightTrack.focus({ preventScroll: true });
-  });
-}
-
-function showInsightDetail(event) {
-  const button = event.target.closest('[data-insight-kind][data-insight-index]');
-  if (!button) return;
-  const panel = button.closest('.insight-panel');
-  setEvidenceDetail(panel, button.dataset.insightKind, Number(button.dataset.insightIndex));
-}
-
-function renderChoices(options) {
-  choiceActions.hidden = false;
-  choiceActions.classList.toggle('is-grid', options.length > 2);
-  choices.forEach((button, index) => {
-    const option = options[index];
-    button.hidden = !option;
-    button.classList.remove('choice-buy', 'choice-skip');
-    if (!option) {
-      button.removeAttribute('data-action');
-      return;
-    }
-    button.classList.add(option.style === 'buy' ? 'choice-buy' : 'choice-skip');
-    button.dataset.action = option.action;
-    button.querySelector('span').textContent = option.label;
-  });
-}
-
-function showPrompt(index, kind = 'first') {
-  const store = activeShops[index];
-  if (
-    !store ||
-    store.visited ||
-    activeShopElements[index].disabled ||
-    activePrompt >= 0 ||
-    sceneBusy
-  ) return;
-
-  activePrompt = index;
-  promptKind = kind;
-  movementDirection = 0;
-  heldKeys.clear();
-  promptStartedAt = performance.now();
-  promptDuration = currentTrend().duration;
-  const trend = currentTrend();
-  const optionsForTrend = choiceOptions[trend.id];
-  const item = randomChoice(trend.items);
-  choiceStoreName.textContent = store.name;
-  choiceItem.src = item.src;
-  choiceItem.alt = item.alt;
-
-  let question;
-  let options;
-  if (kind === 'first') {
-    question = randomChoice(trend.prompts);
-    options = [
-      { action: 'buy', label: randomChoice(optionsForTrend.buy), style: 'buy' },
-      { action: 'skip', label: randomChoice(optionsForTrend.skip), style: 'skip' },
-    ];
-  } else if (kind === 'second') {
-    question = randomChoice(secondQuestions);
-    options = [
-      { action: 'buy', label: randomChoice(optionsForTrend.buy), style: 'buy' },
-      { action: 'skip', label: randomChoice(optionsForTrend.skip), style: 'skip' },
-    ];
-  } else if (store.state === 'soldout') {
-    question = randomChoice([
-      '품절이다… 다음 기회를 노려볼까?',
-      '재고가 모두 소진됐어. 다른 가게를 찾아볼까?',
-      '오늘은 품절! 웃돈을 주고 살까?',
-    ]);
-    options = [
-      {
-        action: 'retry',
-        label: randomChoice(['다음 기회를 노린다', '다음에 다시 온다']),
-        style: 'skip',
-      },
-      {
-        action: 'find',
-        label: randomChoice(['다른 가게를 찾아본다', '영업 중인 가게를 찾는다']),
-        style: 'buy',
-      },
-      {
-        action: 'premium',
-        label: randomChoice(['웃돈을 주고 산다', '웃돈을 내고 구매한다']),
-        style: 'buy',
-      },
-      {
-        action: 'leave',
-        label: randomChoice(['포기하고 나간다', '상점에서 나간다']),
-        style: 'skip',
-      },
-    ];
-  } else {
-    question = randomChoice([
-      '문을 닫았네… 다른 가게를 찾아볼까?',
-      '폐업한 것 같아. 거리로 나갈까?',
-    ]);
-    options = [
-      {
-        action: 'find',
-        label: randomChoice(['다른 가게를 찾아본다', '영업 중인 가게를 찾는다']),
-        style: 'buy',
-      },
-      {
-        action: 'leave',
-        label: randomChoice(['포기하고 나간다', '상점에서 나간다']),
-        style: 'skip',
-      },
-    ];
+@media (max-width: 620px) {
+  .screen {
+    padding: 26px 18px;
   }
 
-  choiceQuestion.textContent = question;
-  renderChoices(options);
-  timerProgress.setAttribute('aria-valuemax', String(promptDuration / 1000));
-  timerProgress.setAttribute('aria-valuenow', String(promptDuration / 1000));
-  timerBar.style.transform = 'scaleX(1)';
-  timerSeconds.textContent = (promptDuration / 1000).toFixed(1);
-  choiceTimerRow.hidden = false;
-  choiceOverlay.hidden = false;
-  choiceOverlay.classList.remove('is-urgent');
-  choiceResult.hidden = true;
-  resultTimer = 0;
-  resultCallback = null;
-  choices.find((button) => !button.hidden)?.focus();
-}
-
-function closePrompt() {
-  const context = { index: activePrompt, kind: promptKind };
-  activePrompt = -1;
-  promptKind = '';
-  choiceOverlay.hidden = true;
-  choiceOverlay.classList.remove('is-urgent');
-  return context;
-}
-
-function showTransientMessage(text, duration, callback) {
-  movementDirection = 0;
-  sceneBusy = true;
-  choiceOverlay.hidden = true;
-  choiceResult.textContent = text;
-  choiceResult.hidden = false;
-  resultTimer = performance.now() + duration;
-  resultCallback = callback;
-}
-
-function showHistoricalNotice(store) {
-  let message;
-  if (store.state === 'closed' || store.state === 'close') {
-    store.closeClickCount += 1;
-    message = store.closeClickCount >= 3
-      ? '유행이 지나 사장님은 다른 유행 거리를 찾아 떠났다...\n다음 달 새로운 가게에서 사장님을 또 뵐 수도...?'
-      : randomChoice([
-        '문을 닫았다..',
-        '유행이 지나 장사가 잘 안 팔렸다..',
-      ]);
-  } else if (store.state === 'soldout') {
-    message = randomChoice([
-      '재고가 소진되어 문을 닫았다..',
-      '품절되었다..!',
-    ]);
-  } else if (store.state === 'sale') {
-    message = randomChoice([
-      '유행이 지나 할인 판매를 시작했다.',
-      '유행이 지나 재고가 많이 남았다.',
-      '사장님이 미쳤어요..!\n특별 할인!!',
-    ]);
-  } else {
-    message = '더 이상 판매하지 않는다…';
+  .character-screen {
+    align-content: start;
+    overflow-y: auto;
+    padding-top: 32px;
+    padding-bottom: 32px;
   }
-  choiceResult.textContent = message;
-  choiceResult.hidden = false;
-  noticeDeadline = performance.now() + 1_400;
+
+  .scene-background {
+    background-position: 52% center;
+  }
+
+  .intro-content {
+    gap: 58px;
+  }
+
+  .game-title {
+    font-size: clamp(30px, 10vw, 40px);
+    -webkit-text-stroke-width: 2px;
+  }
+
+  .pixel-button {
+    min-width: 230px;
+    min-height: 78px;
+  }
+
+  .character-content {
+    padding: 24px 16px;
+  }
+
+  .character-options {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .character-card {
+    min-height: 104px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 12px 18px;
+    text-align: left;
+  }
+
+  .character-icon {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 56px;
+  }
+
+  .character-icon svg {
+    width: 48px;
+    height: 54px;
+  }
+
+  .character-name {
+    min-width: 54px;
+    font-size: 21px;
+  }
+
+  .character-caption {
+    font-size: 13px;
+  }
+
+  .character-copy {
+    margin: 12px 0 22px;
+  }
+
+  .character-actions {
+    flex-direction: column-reverse;
+    gap: 20px;
+    margin-top: 28px;
+  }
+
+  .confirm-button {
+    min-width: 220px;
+  }
+
+  .selection-note {
+    margin-top: 15px;
+    font-size: 14px;
+  }
 }
 
-function showSceneMessage(eyebrow, text, duration, callback) {
-  movementDirection = 0;
-  heldKeys.clear();
-  sceneBusy = true;
-  choiceResult.hidden = true;
-  choiceActions.hidden = true;
-  choiceTimerRow.hidden = true;
-  choiceStoreName.textContent = eyebrow;
-  choiceQuestion.textContent = text;
-  choiceOverlay.hidden = false;
-  choiceOverlay.classList.remove('is-urgent');
-  messageDeadline = duration ? performance.now() + duration : 0;
-  messageCallback = callback;
-  if (duration) choiceQuestion.focus();
+@media (max-height: 400px) and (min-width: 600px) {
+  .screen {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .intro-content {
+    gap: 42px;
+    transform: scale(0.82);
+  }
+
+  .character-content {
+    transform: scale(0.82);
+  }
 }
 
-function showPurchaseExperience(onComplete = advanceTrend) {
-  const trend = currentTrend();
-  showSceneMessage(`${trend.name} 구매 완료`, `${trend.name}을 구매했어요!`, 900, () => {
-    if (Math.random() < 0.5) {
-      showSceneMessage('구매 후', randomChoice(experienceScenes), 1_500, onComplete);
-    } else {
-      onComplete();
-    }
-  });
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+/* 첫 화면 배경 */
+.intro-screen .scene-background {
+  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-position: center 54%;
+  background-size: cover;
 }
 
-function hasAvailableOpenShop() {
-  return activeShops.some((store, index) =>
-    store.state === 'open' && !activeShopElements[index].disabled,
+/* 캐릭터 선택 화면 배경 */
+.character-screen .scene-background {
+  background-image: url('../images/background/bg-morning-e.png');
+  background-position: center 54%;
+  background-size: cover;
+}
+
+/* 만든 버튼 프레임 이미지 사용 */
+.start-button {
+  width: min(420px, 80vw);
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 2048 / 684;
+  padding: 0;
+  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+  clip-path: none;
+}
+
+.start-button::before {
+  display: none;
+}
+
+/* 캐릭터 원본 이미지 표시 */
+.character-card {
+  min-height: 300px;
+}
+
+.character-icon {
+  display: grid;
+  width: 160px;
+  height: 160px;
+  flex: 0 0 160px;
+  place-items: center;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+
+.character-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 작은 화면에서는 캐릭터를 가로로 배치 */
+@media (max-width: 620px) {
+  .character-card {
+    min-height: 104px;
+  }
+
+  .character-icon {
+    width: 72px;
+    height: 72px;
+    flex: 0 0 72px;
+  }
+}
+
+.data-copy {
+  font-family: var(--font-reading);
+  line-height: 1.7;
+}
+:root {
+  color-scheme: dark;
+  --ink: #15121b;
+  --cream: #fff1d8;
+  --pink: #ff5d91;
+  --pink-light: #ffb1ca;
+  --yellow: #ffe66d;
+  --font-title: 'Black Han Sans', sans-serif;
+  --font-game: 'Jua', sans-serif;
+  --font-reading: 'Gowun Dodum', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #172036;
+  color: #fff;
+  font-family: var(--font-game);
+}
+
+button {
+  font: inherit;
+}
+
+.game,
+.screen {
+  width: 100%;
+  min-height: 100svh;
+}
+
+.screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 32px 24px;
+  animation: screen-in 500ms ease both;
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+.scene-background,
+.scene-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.scene-background {
+  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-position: center 54%;
+  background-size: cover;
+  transform: scale(1.015);
+}
+
+.character-screen .scene-background {
+  background-image: url('../images/background/bg-morning-e.png');
+}
+
+.scene-shade {
+  z-index: -1;
+  background: rgb(4 8 18 / 48%);
+}
+
+.intro-content {
+  display: flex;
+  width: min(100%, 1050px);
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(55px, 8vh, 92px);
+  text-align: center;
+}
+
+.eyebrow,
+.key-hint,
+.version-label {
+  font-family: var(--font-game);
+  text-transform: uppercase;
+}
+
+.eyebrow {
+  margin: 0 0 20px;
+  color: #fff1be;
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: 0.08em;
+  text-shadow: 2px 2px 0 #26304c;
+}
+
+.game-title {
+  max-width: 100%;
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-size: clamp(50px, 9vw, 138px);
+  font-weight: 900;
+  letter-spacing: -0.055em;
+  line-height: 1.16;
+  white-space: nowrap;
+  -webkit-text-stroke: clamp(2px, 0.45vw, 7px) #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 7px 0 #35456e, 0 13px 0 rgb(15 20 34 / 70%);
+}
+
+.pixel-button {
+  position: relative;
+  display: inline-flex;
+  min-width: 300px;
+  min-height: 94px;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  border: 0;
+  padding: 17px 42px;
+  background: linear-gradient(#ff9bb9 0 12%, #ff5288 12% 73%, #dc3269 73% 100%);
+  box-shadow:
+    0 0 0 5px #23152c,
+    0 0 0 10px #ffe66d,
+    0 0 0 14px #29192c,
+    0 15px 0 14px rgb(16 18 34 / 66%),
+    inset 0 5px 0 rgb(255 255 255 / 45%),
+    inset 0 -7px 0 rgb(119 25 61 / 34%);
+  color: #281520;
+  cursor: pointer;
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+  transition: transform 140ms ease, filter 140ms ease;
+}
+
+.pixel-button::before {
+  position: absolute;
+  inset: 12px 15px;
+  z-index: -1;
+  border: 4px solid #fff2d6;
+  background: linear-gradient(#fff8e9, #f9dcae);
+  content: '';
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+}
+
+.pixel-button span:first-child {
+  position: relative;
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1;
+}
+
+.button-arrow {
+  position: relative;
+  color: #ec4b7c;
+  font-size: 15px;
+}
+
+.pixel-button:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-4px);
+}
+
+.pixel-button:active:not(:disabled) {
+  transform: translateY(3px);
+}
+
+.pixel-button:focus-visible,
+.character-card:focus-visible,
+.text-button:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 8px;
+}
+
+.pixel-button:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.55) brightness(0.8);
+}
+
+.key-hint {
+  margin: 25px 0 0;
+  color: rgb(255 255 255 / 75%);
+  font-size: 9px;
+  letter-spacing: 0.11em;
+  text-shadow: 0 2px 3px #20263b;
+}
+
+.character-content {
+  width: min(100%, 940px);
+  padding: clamp(22px, 4vw, 42px);
+  border: 4px solid rgb(255 241 216 / 92%);
+  background: rgb(16 24 42 / var(--character-panel-opacity));
+  box-shadow: 0 10px 0 rgb(8 12 24 / 55%), 0 0 0 5px rgb(27 31 54 / 88%);
+  text-align: center;
+}
+
+.character-content h2 {
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-size: clamp(34px, 6vw, 68px);
+  line-height: 1.25;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 #35456e;
+}
+
+.character-copy {
+  margin: 16px 0 34px;
+  font-size: clamp(15px, 2vw, 21px);
+  text-shadow: 0 2px 4px #161b2b;
+}
+
+.character-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.character-card {
+  display: flex;
+  min-height: 280px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 4px solid #fff0d0;
+  background: rgb(22 28 48 / 86%);
+  box-shadow: 0 8px 0 #28213b, 0 0 0 4px #292039;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.character-card:hover {
+  transform: translateY(-5px);
+}
+
+.character-card.is-selected {
+  border-color: var(--yellow);
+  background: rgb(96 57 90 / 94%);
+  box-shadow:
+    0 8px 0 #28213b,
+    0 0 0 4px #ffe66d,
+    0 0 25px rgb(255 230 109 / 35%);
+}
+
+.character-icon {
+  display: grid;
+  width: 150px;
+  height: 150px;
+  flex: 0 0 150px;
+  place-items: center;
+  overflow: visible;
+}
+
+.character-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.character-name {
+  font-size: 25px;
+}
+
+.character-caption {
+  color: #e8e4f3;
+  font-size: 14px;
+}
+
+.character-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 35px;
+  margin-top: 34px;
+}
+
+.confirm-button {
+  min-width: 240px;
+  min-height: 76px;
+}
+
+.confirm-button span:first-child {
+  font-size: 26px;
+}
+
+.text-button {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  font-size: 17px;
+  text-shadow: 0 2px 4px #111;
+}
+
+.text-button:hover {
+  color: var(--yellow);
+}
+
+.selection-note {
+  min-height: 1.4em;
+  margin: 22px 0 0;
+  color: #fff2c5;
+  font-size: 16px;
+  text-shadow: 0 2px 4px #141821;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 620px) {
+  .screen {
+    padding: 26px 18px;
+  }
+
+  .character-screen {
+    align-content: start;
+    overflow-y: auto;
+    padding-top: 32px;
+    padding-bottom: 32px;
+  }
+
+  .scene-background {
+    background-position: 52% center;
+  }
+
+  .intro-content {
+    gap: 58px;
+  }
+
+  .game-title {
+    font-size: clamp(36px, 10vw, 64px);
+    -webkit-text-stroke-width: 3px;
+  }
+
+  .pixel-button {
+    min-width: 230px;
+    min-height: 78px;
+  }
+
+  .character-content {
+    padding: 24px 16px;
+  }
+
+  .character-options {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .character-card {
+    min-height: 104px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 14px;
+    padding: 12px 18px;
+    text-align: left;
+  }
+
+  .character-icon {
+    width: 72px;
+    height: 72px;
+    flex: 0 0 72px;
+  }
+
+  .character-name {
+    min-width: 54px;
+    font-size: 21px;
+  }
+
+  .character-caption {
+    font-size: 13px;
+  }
+
+  .character-copy {
+    margin: 12px 0 22px;
+  }
+
+  .character-actions {
+    flex-direction: column-reverse;
+    gap: 20px;
+    margin-top: 28px;
+  }
+
+  .confirm-button {
+    min-width: 220px;
+  }
+
+  .selection-note {
+    margin-top: 15px;
+    font-size: 14px;
+  }
+}
+
+@media (max-height: 600px) and (min-width: 621px) {
+  .screen {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .intro-content {
+    gap: 42px;
+    transform: scale(0.82);
+  }
+
+  .character-content {
+    transform: scale(0.82);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 시작 버튼 프레임 이미지 */
+.start-button {
+  width: min(420px, 78vw);
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 2048 / 684;
+  padding: 0;
+  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+  clip-path: none;
+}
+
+.start-button::before {
+  display: none;
+}
+
+/* 캐릭터 선택 후 이어지는 시뮬레이션 장면 */
+.simulation-screen {
+  z-index: 1;
+  background: #18223b;
+}
+
+.simulation-background {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background-image: url('../images/background/bg-morning-e.png');
+  background-position: center;
+  background-size: cover;
+}
+
+.simulation-world {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.parallax-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.parallax-tile {
+  position: absolute;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.parallax-tile.is-mirrored {
+  transform: scaleX(-1);
+}
+
+.cloud-layer {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+}
+
+.cloud {
+  position: absolute;
+  display: block;
+  width: clamp(120px, 20vw, 300px);
+  aspect-ratio: 1672 / 941;
+  background-image: url('../images/background/bg-move-street-cloud.png');
+  background-repeat: no-repeat;
+  background-size: 200% 200%;
+}
+
+.cloud-a {
+  top: 7%;
+  background-position: 0 0;
+}
+
+.cloud-b {
+  top: 19%;
+  background-position: 100% 0;
+}
+
+.cloud-c {
+  top: 5%;
+  background-position: 0 100%;
+}
+
+.cloud-d {
+  top: 24%;
+  background-position: 100% 100%;
+}
+
+.shop {
+  position: absolute;
+  z-index: 2;
+  bottom: 11%;
+  display: block;
+  width: clamp(142px, 17vw, 218px);
+  height: clamp(156px, 25vh, 236px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transform: translateX(-50%);
+  transition: filter 140ms ease, transform 140ms ease;
+}
+
+.shop:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translate(-50%, -5px);
+}
+
+.shop:focus-visible,
+.direction-button:focus-visible,
+.choice-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.shop-building {
+  position: absolute;
+  inset: 28px 0 0;
+  display: block;
+  border: 5px solid #292441;
+  background: #ffe6aa;
+  box-shadow: 0 7px 0 rgb(15 20 34 / 55%);
+}
+
+.shop-sign {
+  position: absolute;
+  z-index: 1;
+  top: -25px;
+  left: 8%;
+  display: flex;
+  width: 84%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 4px solid #292441;
+  background: #fff5d5;
+  color: #24213b;
+  font-size: clamp(16px, 2vw, 23px);
+  line-height: 1;
+}
+
+.shop-sign strong {
+  color: #ec477d;
+}
+
+.shop-awning {
+  position: absolute;
+  top: 23%;
+  left: 0;
+  width: 100%;
+  height: 24%;
+  border-bottom: 4px solid #292441;
+  background: repeating-linear-gradient(
+    90deg,
+    #ff6d8c 0 18%,
+    #fff0c8 18% 36%
   );
 }
 
-function handleUnavailableChoice(index, action) {
-  const store = activeShops[index];
-  store.visited = true;
-  activeShopElements[index].disabled = true;
-  const message = {
-    retry: '다음 기회를 기다려볼게요.',
-    find: '다른 영업 중인 가게를 찾아보세요.',
-    leave: '가게를 나와 거리로 돌아왔어요.',
-  }[action];
-
-  if (!hasAvailableOpenShop()) {
-    showTransientMessage(
-      '영업 중인 가게가 없어요. 다음 유행으로 넘어갑니다.',
-      1_200,
-      advanceTrend,
-    );
-    return;
-  }
-  showTransientMessage(message, 900, () => {
-    sceneBusy = false;
-    setCharacterSprite('still');
-  });
+.shop-window {
+  position: absolute;
+  top: 53%;
+  left: 9%;
+  width: 46%;
+  height: 34%;
+  border: 4px solid #292441;
+  background: linear-gradient(145deg, #b9eff0 0 48%, #84c8d1 49% 100%);
 }
 
-function resolveChoice(action) {
-  if (activePrompt < 0) return;
-  const { index, kind } = closePrompt();
-  if (action === 'buy' || action === 'premium') {
-    if (kind === 'first' || kind === 'second') {
-      completeShopSelection(index);
-      showPurchaseExperience(startShopRetirementWait);
-    } else {
-      showPurchaseExperience();
-    }
-    return;
+.shop-door {
+  position: absolute;
+  right: 8%;
+  bottom: 0;
+  width: 27%;
+  height: 44%;
+  border: 4px solid #292441;
+  border-bottom: 0;
+  background: #b7d9de;
+}
+
+.shop-status {
+  position: absolute;
+  z-index: 2;
+  right: -14px;
+  bottom: -34px;
+  left: -14px;
+  display: block;
+  min-height: 25px;
+  color: #fff;
+  font-size: 14px;
+  text-shadow: 0 2px 3px #111;
+}
+
+.shop:disabled {
+  cursor: default;
+}
+
+.pixel-transition-canvas {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  transition: opacity 220ms steps(5, end);
+}
+
+.pixel-transition-canvas.is-clearing {
+  opacity: 0;
+}
+
+.simulation-character {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 5%;
+  width: min(25vw, 330px);
+  height: min(42vh, 390px);
+  object-fit: contain;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 950ms ease;
+}
+
+.simulation-character.is-visible {
+  opacity: 1;
+}
+
+.simulation-hint {
+  position: absolute;
+  z-index: 4;
+  top: 20px;
+  left: 20px;
+  margin: 0;
+  border: 2px solid rgb(255 255 255 / 75%);
+  padding: 8px 12px;
+  background: rgb(18 25 43 / 70%);
+  color: #fff;
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.movement-controls {
+  position: absolute;
+  z-index: 4;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  gap: 12px;
+}
+
+.direction-button {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  border: 3px solid #292441;
+  background: #fff0be;
+  box-shadow: 0 5px 0 #292441;
+  color: #292441;
+  cursor: pointer;
+  font-size: 25px;
+  touch-action: none;
+  user-select: none;
+}
+
+.direction-button:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #292441;
+}
+
+.choice-overlay {
+  position: absolute;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(9 12 27 / 68%);
+}
+
+.choice-overlay[hidden],
+.choice-result[hidden] {
+  display: none;
+}
+
+.choice-panel {
+  width: min(520px, 100%);
+  border: 5px solid #ffe66d;
+  padding: clamp(22px, 5vw, 38px);
+  background: #18223b;
+  box-shadow: 0 0 0 5px #292441, 0 14px 0 rgb(0 0 0 / 45%);
+  text-align: center;
+}
+
+.choice-panel .eyebrow {
+  margin-bottom: 14px;
+}
+
+.choice-panel h2 {
+  margin: 0;
+  color: #ffe66d;
+  font-family: var(--font-title);
+  font-size: clamp(34px, 8vw, 52px);
+  font-weight: 400;
+}
+
+.choice-copy {
+  margin: 12px 0 22px;
+  line-height: 1.6;
+}
+
+.choice-timer p {
+  margin: 10px 0 18px;
+}
+
+.timer-track {
+  height: 14px;
+  overflow: hidden;
+  border: 2px solid #fff0be;
+  background: #303752;
+}
+
+.timer-track span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #ff5d91;
+  transform-origin: left center;
+}
+
+.choice-actions {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+}
+
+.choice-button {
+  min-width: 130px;
+  border: 3px solid #292441;
+  padding: 12px 18px;
+  background: #ffe66d;
+  box-shadow: 0 4px 0 #292441;
+  color: #292441;
+  cursor: pointer;
+  font-size: 18px;
+}
+
+.choice-button.skip-button {
+  background: #fff0be;
+}
+
+.choice-key-hint {
+  margin: 16px 0 0;
+  color: #d7d9e8;
+  font-size: 14px;
+}
+
+.choice-result {
+  position: absolute;
+  z-index: 8;
+  top: 11%;
+  left: 50%;
+  width: min(620px, calc(100% - 32px));
+  margin: 0;
+  border: 3px solid #ffe66d;
+  padding: 14px 20px;
+  background: rgb(24 34 59 / 94%);
+  box-shadow: 0 6px 0 rgb(0 0 0 / 35%);
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.moving-character {
+  position: fixed;
+  z-index: 1000;
+  object-fit: contain;
+  pointer-events: none;
+  will-change: left, top, width, height;
+}
+
+.character-screen.is-pixel-leaving {
+  z-index: 5;
+}
+
+.character-screen.is-pixel-leaving .scene-background,
+.character-screen.is-pixel-leaving .scene-shade,
+.character-screen.is-pixel-leaving .character-content {
+  animation: pixel-scene-away 560ms steps(8, end) forwards;
+}
+
+@keyframes pixel-scene-away {
+  0% {
+    opacity: 1;
+    filter: contrast(1) blur(0);
+    transform: scale(1);
   }
-  if (kind === 'first' && action === 'skip') {
-    secondPromptUsed = true;
-    if (Math.random() < 0.5) {
-      showPrompt(index, 'second');
-    } else {
-      completeShopSelection(index);
-      showTransientMessage('이번 유행은 지나쳤어요.', 1_000, startShopRetirementWait);
-    }
-    return;
+
+  45% {
+    opacity: 0.85;
+    filter: contrast(1.4) blur(1px);
+    transform: scale(0.985);
   }
-  if (kind === 'second' && action === 'skip') {
-    completeShopSelection(index);
-    showTransientMessage('이번 유행은 지나쳤어요.', 1_000, startShopRetirementWait);
-    return;
-  }
-  if (kind === 'unavailable') {
-    handleUnavailableChoice(index, action);
+
+  100% {
+    opacity: 0;
+    filter: contrast(2) blur(2px);
+    transform: scale(0.94);
   }
 }
 
-function handlePromptTimeout() {
-  const { index, kind } = closePrompt();
-  if (kind === 'first' || kind === 'second') {
-    completeShopSelection(index);
-    showTransientMessage(
-      '선택 시간이 끝났어요. 이번 유행은 지나갑니다.',
-      1_000,
-      startShopRetirementWait,
-    );
-    return;
-  }
-  showTransientMessage('선택 시간이 끝났어요. 이번 유행은 지나갑니다.', 1_000, advanceTrend);
+.data-copy,
+.result-copy,
+.source-copy {
+  font-family: var(--font-reading);
+  line-height: 1.7;
 }
 
-function showCompletion() {
-  sceneBusy = true;
-  movementDirection = 0;
-  choiceOverlay.hidden = true;
-  choiceResult.hidden = true;
-  simulationScreen.classList.add('is-complete');
-  endTransition.hidden = false;
-  endQuestion.focus();
+@media (max-width: 620px) {
+  .simulation-hint {
+    top: 12px;
+    left: 12px;
+    font-size: 13px;
+  }
+
+  .movement-controls {
+    right: 16px;
+    bottom: 18px;
+    gap: 10px;
+  }
+
+  .direction-button {
+    width: 58px;
+    height: 58px;
+  }
+
+  .shop {
+    bottom: 13%;
+    width: 152px;
+    height: 180px;
+  }
+
+  .shop-sign {
+    font-size: 17px;
+  }
+
+  .shop-status {
+    font-size: 12px;
+  }
+
+  .choice-actions {
+    flex-direction: column;
+  }
+
+  .choice-button {
+    width: 100%;
+  }
+
+  .simulation-character {
+    width: min(48vw, 230px);
+    height: min(34vh, 280px);
+    bottom: 6%;
+  }
+}
+:root {
+  color-scheme: dark;
+  --ink: #15121b;
+  --cream: #fff1d8;
+  --pink: #ff5d91;
+  --pink-light: #ffb1ca;
+  --yellow: #ffe66d;
+  --font-title: 'Black Han Sans', sans-serif;
+  --font-game: 'Jua', sans-serif;
+  --font-reading: 'Gowun Dodum', sans-serif;
 }
 
-function advanceTrend() {
-  retireTrendShops();
-  const nextIndex = currentTrendIndex + 1;
-  if (nextIndex >= trends.length) {
-    showCompletion();
-    return;
-  }
-  currentTrendIndex = nextIndex;
-  movementDirection = 0;
-  heldKeys.clear();
-  configureTrend(currentTrendIndex);
-  setCharacterSprite('still');
-  renderScene();
+* { box-sizing: border-box; }
+
+html, body { width: 100%; min-width: 320px; min-height: 100%; margin: 0; }
+
+body {
+  overflow: hidden;
+  background: #172036;
+  color: #fff;
+  font-family: var(--font-game);
 }
 
-function restartSimulation() {
-  insightScreen.hidden = true;
-  endTransition.hidden = true;
-  simulationScreen.classList.remove('is-complete');
-  choiceOverlay.hidden = true;
-  simulationScreen.classList.remove('is-ready');
-  sceneBusy = false;
-  activePrompt = -1;
-  shopRecords.forEach((store) => {
-    store.closeClickCount = 0;
-  });
-  showScreen(introScreen, simulationScreen);
+button { font: inherit; }
+
+.game, .screen { width: 100%; min-height: 100svh; }
+
+.screen {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 32px 24px;
+  animation: screen-in 500ms ease both;
 }
 
-function setDirection(direction) {
-  if (activePrompt >= 0 || sceneBusy) return;
-  movementDirection = direction;
-  if (direction !== 0) setCharacterSprite('walk');
+.screen[hidden] { display: none; }
+
+.scene-background, .scene-shade { position: absolute; inset: 0; z-index: -2; }
+
+.scene-background {
+  background-image: url('../images/background/bg-town-shop-morning.png');
+  background-position: center 54%;
+  background-size: cover;
+  transform: scale(1.015);
 }
 
-function frameLoop(now) {
-  if (!lastFrameTime) lastFrameTime = now;
-  const delta = Math.min(50, now - lastFrameTime);
-  lastFrameTime = now;
-
-  if (!simulationScreen.hidden && activePrompt < 0 && !sceneBusy) {
-    cloudDriftDistance += (CLOUD_DRIFT_SPEED * delta) / 1000;
-    positionClouds();
-  }
-
-  if (
-    !simulationScreen.hidden &&
-    activePrompt < 0 &&
-    !sceneBusy &&
-    movementDirection !== 0
-  ) {
-    const targetScreenX = sceneWidth * 0.68;
-    const maxCameraX = Math.max(0, getWorldBoundary() - sceneWidth - 2);
-    const maxPlayerWorldX = maxCameraX + targetScreenX;
-    playerWorldX = Math.max(
-      sceneWidth * 0.04,
-      Math.min(maxPlayerWorldX, playerWorldX + movementDirection * delta * 0.32),
-    );
-    walkFrameElapsed += delta;
-    if (walkFrameElapsed >= 150) {
-      walkFrame = 1 - walkFrame;
-      walkFrameElapsed = 0;
-      setCharacterSprite(walkFrame ? 'walk' : 'still');
-    }
-    renderScene();
-  }
-
-  if (activePrompt >= 0) {
-    const remaining = Math.max(0, promptDuration - (now - promptStartedAt));
-    choiceOverlay.classList.toggle(
-      'is-urgent',
-      remaining <= Math.min(5_000, promptDuration * 0.3),
-    );
-    timerBar.style.transform = `scaleX(${remaining / promptDuration})`;
-    timerSeconds.textContent = (remaining / 1000).toFixed(1);
-    timerProgress.setAttribute('aria-valuenow', (remaining / 1000).toFixed(1));
-    if (remaining <= 0) handlePromptTimeout();
-  }
-  if (messageDeadline && now >= messageDeadline) {
-    messageDeadline = 0;
-    choiceOverlay.hidden = true;
-    const callback = messageCallback;
-    messageCallback = null;
-    if (callback) callback();
-    else sceneBusy = false;
-  }
-  if (resultTimer && now >= resultTimer) {
-    resultTimer = 0;
-    choiceResult.hidden = true;
-    const callback = resultCallback;
-    resultCallback = null;
-    if (callback) callback();
-    else sceneBusy = false;
-  }
-  if (noticeDeadline && now >= noticeDeadline) {
-    noticeDeadline = 0;
-    choiceResult.hidden = true;
-  }
-  if (
-    shopRetirementDeadline &&
-    now >= shopRetirementDeadline &&
-    activePrompt < 0 &&
-    !sceneBusy
-  ) {
-    finishShopRetirementWait();
-  }
-  window.requestAnimationFrame(frameLoop);
+.character-screen .scene-background {
+  background-image: url('../images/background/bg-morning-e.png');
 }
 
-function enterSimulation() {
-  if (!selectedCharacter || !selectedCard) return;
-  try { localStorage.setItem('trend-simulator-character', selectedCharacter); } catch (error) { /* 선택 저장은 선택 사항 */ }
-  simulationScreen.hidden = false;
-  characterScreen.hidden = true;
-  configureScene();
-  window.requestAnimationFrame(() => simulationScreen.classList.add('is-ready'));
-  confirmButton.disabled = false;
+.scene-shade {
+  z-index: -1;
+  background: rgb(4 8 18 / 48%);
 }
 
-renderInsightPanels();
-createShopButtons();
-makeParallaxTiles();
-window.addEventListener('resize', refreshSize);
-window.requestAnimationFrame(frameLoop);
+.intro-content {
+  width: min(100%, 1050px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(55px, 8vh, 92px);
+  text-align: center;
+}
 
-startButton.addEventListener('click', () => {
-  showScreen(characterScreen, introScreen);
-  characterCards[0].focus();
-});
+.eyebrow, .key-hint, .version-label {
+  font-family: var(--font-game);
+  text-transform: uppercase;
+}
 
-backButton.addEventListener('click', () => {
-  showScreen(introScreen, characterScreen);
-  startButton.focus();
-});
+.eyebrow {
+  margin: 0 0 20px;
+  color: #fff1be;
+  font-size: clamp(9px, 1vw, 13px);
+  letter-spacing: .08em;
+  text-shadow: 2px 2px 0 #26304c;
+}
 
-characterCards.forEach((card) => {
-  card.addEventListener('click', () => {
-    selectedCard = card;
-    selectedCharacter = card.dataset.character;
-    characterCards.forEach((option) => {
-      const isSelected = option === card;
-      option.classList.toggle('is-selected', isSelected);
-      option.setAttribute('aria-pressed', String(isSelected));
-    });
-    confirmButton.disabled = false;
-    selectionNote.textContent = `${selectedCharacter} 캐릭터를 선택했어요.`;
-  });
-});
+.game-title {
+  max-width: 100%;
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-size: clamp(50px, 9vw, 138px);
+  font-weight: 900;
+  letter-spacing: -.055em;
+  line-height: 1.16;
+  white-space: nowrap;
+  -webkit-text-stroke: clamp(2px, .45vw, 7px) #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 7px 0 #35456e, 0 13px 0 rgb(15 20 34 / 70%);
+}
 
-confirmButton.addEventListener('click', enterSimulation);
+.pixel-button {
+  position: relative;
+  display: inline-flex;
+  min-width: 300px;
+  min-height: 94px;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  border: 0;
+  padding: 17px 42px;
+  background: linear-gradient(#ff9bb9 0 12%, #ff5288 12% 73%, #dc3269 73% 100%);
+  box-shadow:
+    0 0 0 5px #23152c,
+    0 0 0 10px #ffe66d,
+    0 0 0 14px #29192c,
+    0 15px 0 14px rgb(16 18 34 / 66%),
+    inset 0 5px 0 rgb(255 255 255 / 45%),
+    inset 0 -7px 0 rgb(119 25 61 / 34%);
+  color: #281520;
+  cursor: pointer;
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+  transition: transform 140ms ease, filter 140ms ease;
+}
 
-document.addEventListener('keydown', (event) => {
-  if (!insightScreen.hidden) {
-    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-      event.preventDefault();
-      insightTrack.scrollBy({
-        left: (event.key === 'ArrowRight' ? 1 : -1) * insightTrack.clientWidth * 0.75,
-        behavior: 'smooth',
-      });
-    } else if (event.key === 'PageDown' || event.key === 'PageUp') {
-      event.preventDefault();
-      moveInsightTo(currentInsightIndex + (event.key === 'PageDown' ? 1 : -1));
-    }
-    return;
+.pixel-button::before {
+  position: absolute;
+  inset: 12px 15px;
+  z-index: -1;
+  border: 4px solid #fff2d6;
+  background: linear-gradient(#fff8e9, #f9dcae);
+  content: '';
+  clip-path: polygon(4% 0, 96% 0, 100% 14%, 100% 86%, 96% 100%, 4% 100%, 0 86%, 0 14%);
+}
+
+.pixel-button span:first-child {
+  position: relative;
+  font-size: clamp(24px, 3vw, 36px);
+  line-height: 1;
+}
+
+.button-arrow { position: relative; color: #ec4b7c; font-size: 15px; }
+
+.pixel-button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-4px); }
+.pixel-button:active:not(:disabled) { transform: translateY(3px); }
+.pixel-button:focus-visible, .character-card:focus-visible, .text-button:focus-visible {
+  outline: 4px solid #fff;
+  outline-offset: 8px;
+}
+.pixel-button:disabled { cursor: not-allowed; filter: grayscale(.55) brightness(.8); }
+
+.key-hint {
+  margin: 25px 0 0;
+  color: rgb(255 255 255 / 75%);
+  font-size: 9px;
+  letter-spacing: .11em;
+  text-shadow: 0 2px 3px #20263b;
+}
+
+.character-content {
+  width: min(100%, 940px);
+  text-align: center;
+  padding: clamp(22px, 4vw, 42px);
+  border: 4px solid rgb(255 241 216 / 92%);
+  background: rgb(16 24 42 / var(--character-panel-opacity));
+  box-shadow: 0 10px 0 rgb(8 12 24 / 55%), 0 0 0 5px rgb(27 31 54 / 88%);
+}
+
+.character-content h2 {
+  margin: 0;
+  color: #111;
+  font-family: var(--font-title);
+  font-size: clamp(34px, 6vw, 68px);
+  line-height: 1.25;
+  -webkit-text-stroke: 3px #fff;
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 #35456e;
+}
+
+.character-copy { margin: 16px 0 34px; font-size: clamp(15px, 2vw, 21px); text-shadow: 0 2px 4px #161b2b; }
+
+.character-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+
+.character-card {
+  display: flex;
+  min-height: 280px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 4px solid #fff0d0;
+  background: rgb(22 28 48 / 60%);
+  box-shadow: 0 8px 0 #28213b, 0 0 0 4px #292039;
+  color: #fff;
+  cursor: pointer;
+  transition: transform 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.character-card:hover { transform: translateY(-5px); }
+.character-card.is-selected { border-color: var(--yellow); background: rgba(237, 132, 222, 0.7); box-shadow: 0 4px 0 #28213b, 0 0 0 2px #ffe66d, 0 0 30px rgba(255, 222, 58, 0.35); }
+.character-icon { display: grid; width: 150px; height: 150px; flex: 0 0 150px; place-items: center; overflow: visible; }
+.character-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.character-name { font-size: 27px; }
+.character-caption { color: #ebecff; font-size: 17px; }
+.character-actions { display: flex; align-items: center; justify-content: center; gap: 35px; margin-top: 34px; }
+.confirm-button { min-width: 240px; min-height: 76px; }
+.confirm-button span:first-child { font-size: 26px; }
+.text-button { border: 0; background: transparent; color: #fff; cursor: pointer; font-size: 17px; text-shadow: 0 2px 4px #111; }
+.text-button:hover { color: var(--yellow); }
+.selection-note { min-height: 1.1em; margin: 22px 0 0; color: #fff4cb; font-size: 20px; text-shadow: 0 2px 4px #141821; }
+
+@keyframes screen-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 620px) {
+  .screen { padding: 26px 18px; }
+  .character-screen { align-content: start; overflow-y: auto; padding-top: 32px; padding-bottom: 32px; }
+  .scene-background { background-position: 52% center; }
+  .intro-content { gap: 58px; }
+  .game-title { font-size: clamp(36px, 10vw, 64px); -webkit-text-stroke-width: 3px; }
+  .pixel-button { min-width: 230px; min-height: 78px; }
+  .character-content { padding: 24px 16px; }
+  .character-options { grid-template-columns: 1fr; gap: 12px; }
+  .character-card { min-height: 104px; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 12px 18px; text-align: left; }
+  .character-icon { width: 72px; height: 72px; flex: 0 0 72px; }
+  .character-name { min-width: 54px; font-size: 21px; }
+  .character-caption { font-size: 13px; }
+  .character-copy { margin: 12px 0 22px; }
+  .character-actions { flex-direction: column-reverse; gap: 20px; margin-top: 28px; }
+  .confirm-button { min-width: 220px; }
+  .selection-note { margin-top: 15px; font-size: 14px; }
+}
+
+@media (max-height: 600px) and (min-width: 621px) {
+  .screen { padding-top: 18px; padding-bottom: 18px; }
+  .intro-content { gap: 42px; transform: scale(.82); }
+  .character-content { transform: scale(.82); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+.intro-content .game-title {
+  position: relative;
+  width: min(100%, 1050px);
+  line-height: 0;
+  isolation: isolate;
+  overflow: visible;
+}
+
+.game-title::before {
+  position: absolute;
+  z-index: -1;
+  inset: 13% 12%;
+  border-radius: 50%;
+  background: linear-gradient(110deg, #ff54ac, #ffe46d, #54e5ff, #a576ff, #ff54ac);
+  background-size: 240% 100%;
+  content: '';
+  filter: blur(clamp(18px, 3vw, 36px));
+  opacity: 0.72;
+  animation: title-glow 4.5s ease-in-out infinite alternate;
+}
+
+.game-title-art {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  max-height: 50svh;
+  height: auto;
+  object-fit: contain;
+  image-rendering: pixelated;
+  transform-origin: center;
+  animation: title-sparkle 2.8s ease-in-out infinite;
+}
+
+.title-sparkles {
+  position: absolute;
+  z-index: 2;
+  inset: -3% -2%;
+  pointer-events: none;
+}
+
+.title-sparkles img {
+  position: absolute;
+  width: clamp(14px, 2.2vw, 30px);
+  height: auto;
+  image-rendering: pixelated;
+  opacity: 0;
+  filter: drop-shadow(0 0 8px #fff3ad);
+  animation: sparkle-particle 2.6s ease-in-out infinite;
+}
+
+.title-sparkles img:nth-child(1) { top: 4%; left: 8%; }
+.title-sparkles img:nth-child(2) { top: 0; left: 49%; animation-delay: 0.55s; }
+.title-sparkles img:nth-child(3) { top: 14%; right: 7%; animation-delay: 1.1s; }
+.title-sparkles img:nth-child(4) { bottom: 12%; left: 3%; animation-delay: 1.65s; }
+.title-sparkles img:nth-child(5) { right: 13%; bottom: 4%; animation-delay: 0.8s; }
+.title-sparkles img:nth-child(6) { top: 45%; right: 1%; animation-delay: 1.9s; }
+
+@keyframes title-glow {
+  from {
+    background-position: 0% 50%;
+    opacity: 0.48;
+    transform: scale(0.94);
   }
-  if (simulationScreen.hidden) return;
-  if (activePrompt >= 0) {
-    if (event.key === 'Escape') {
-      resolveChoice(
-        promptKind === 'first' || promptKind === 'second' ? 'skip' : 'leave',
-      );
-    }
-   return;
+  to {
+    background-position: 100% 50%;
+    opacity: 0.82;
+    transform: scale(1.04);
   }
-  if (sceneBusy) return;
-  const key = event.key.toLowerCase();
-  if (key === 'arrowright' || key === 'd') {
-    event.preventDefault();
-    heldKeys.add(key);
-    setDirection(1);
-  } else if (key === 'arrowleft' || key === 'a') {
-    event.preventDefault();
-    heldKeys.add(key);
-    setDirection(-1);
+}
+
+@keyframes sparkle-particle {
+  0%, 100% {
+    opacity: 0;
+    transform: translateY(3px) scale(0.25) rotate(0);
   }
-});
-
-document.addEventListener('keyup', (event) => {
-  const key = event.key.toLowerCase();
-  heldKeys.delete(key);
-  if (['arrowright', 'd', 'arrowleft', 'a'].includes(key)) {
-    const rightHeld = heldKeys.has('arrowright') || heldKeys.has('d');
-    const leftHeld = heldKeys.has('arrowleft') || heldKeys.has('a');
-    setDirection(rightHeld ? 1 : leftHeld ? -1 : 0);
-    if (movementDirection === 0 && activePrompt < 0) setCharacterSprite('still');
+  28%, 52% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(45deg);
   }
-});
-
-window.addEventListener('blur', () => {
-  heldKeys.clear();
-  movementDirection = 0;
-  if (activePrompt < 0 && !simulationScreen.hidden) setCharacterSprite('still');
-});
-
-directionButtons.forEach((button) => {
-  const direction = button.dataset.direction === 'right' ? 1 : -1;
-  button.addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    setDirection(direction);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach((name) => button.addEventListener(name, () => {
-    setDirection(0);
-    if (activePrompt < 0) setCharacterSprite('still');
-  }));
-});
-
-simulationScreen.addEventListener('wheel', (event) => {
-  if (simulationScreen.hidden) return;
-  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX)
-    ? event.deltaY
-    : event.deltaX;
-  if (delta === 0) return;
-  event.preventDefault();
-  if (activePrompt >= 0 || sceneBusy) return;
-
-  setDirection(delta > 0 ? 1 : -1);
-  window.clearTimeout(simulationWheelTimer);
-  simulationWheelTimer = window.setTimeout(() => {
-    simulationWheelTimer = 0;
-    const rightHeld = heldKeys.has('arrowright') || heldKeys.has('d');
-    const leftHeld = heldKeys.has('arrowleft') || heldKeys.has('a');
-    setDirection(rightHeld ? 1 : leftHeld ? -1 : 0);
-    if (movementDirection === 0 && activePrompt < 0) setCharacterSprite('still');
-  }, Math.max(100, Math.min(360, Math.abs(delta) * 2.5)));
-}, { passive: false });
-
-shops.forEach((shop) => {
-  shop.addEventListener('click', () => {
-    const trendIndex = Number(shop.dataset.trendIndex);
-    const index = Number(shop.dataset.shopIndex);
-    const store = shopRecords.find((record) =>
-      record.trendIndex === trendIndex && record.shopIndex === index,
-    );
-    if (!store || shop.hidden) return;
-    if (
-      shopRetirementDeadline &&
-      performance.now() >= shopRetirementDeadline &&
-      activePrompt < 0 &&
-      !sceneBusy
-    ) {
-      finishShopRetirementWait();
-    }
-    if (trendIndex < currentTrendIndex) {
-      showHistoricalNotice(store);
-      return;
-    }
-    if (
-      trendIndex > currentTrendIndex ||
-      !activeShops[index] ||
-      shop.disabled ||
-      activePrompt >= 0 ||
-      sceneBusy
-    ) return;
-    showPrompt(index, activeShops[index].state === 'open' ? 'first' : 'unavailable');
-    if ('vibrate' in navigator) navigator.vibrate(35);
-  });
-});
-
-choiceActions.addEventListener('click', (event) => {
-  const button = event.target.closest('.choice-button');
-  if (!button || button.hidden) return;
-  const { action } = button.dataset;
-  if (action === 'restart') {
-    restartSimulation();
-    return;
+  72% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.35) rotate(90deg);
   }
-  if (activePrompt < 0 || !action) return;
-  if ('vibrate' in navigator) navigator.vibrate(18);
-  resolveChoice(action);
-});
+}
 
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    heldKeys.clear();
-    movementDirection = 0;
-    if (activePrompt < 0) setCharacterSprite('still');
+@keyframes title-sparkle {
+  0%, 66%, 100% {
+    filter: brightness(1) drop-shadow(0 0 0 transparent);
+    transform: scale(1);
   }
-});
+  72% {
+    filter: brightness(1.16) drop-shadow(0 0 16px rgb(255 242 174 / 90%));
+    transform: scale(1.02);
+  }
+  78% {
+    filter: brightness(1);
+    transform: scale(1);
+  }
+  85% {
+    filter: brightness(1.12) drop-shadow(0 0 12px rgb(255 144 196 / 85%));
+  }
+  92% {
+    filter: brightness(1);
+    transform: scale(1);
+  }
+}
 
-endQuestion.addEventListener('click', startInsightExperience);
-endTransition.querySelector('.end-transition-hint').addEventListener(
-  'click',
-  startInsightExperience,
-);
-endTransition.addEventListener('pointerdown', (event) => {
-  transitionPointerStartX = event.clientX;
-});
-endTransition.addEventListener('pointerup', (event) => {
-  if (
-    transitionPointerStartX !== null &&
-    transitionPointerStartX - event.clientX > 48
-  ) {
-    startInsightExperience();
+@media (prefers-reduced-motion: reduce) {
+  .game-title::before,
+  .game-title-art,
+  .title-sparkles img {
+    animation: none !important;
   }
-  transitionPointerStartX = null;
-});
-endTransition.addEventListener('pointercancel', () => {
-  transitionPointerStartX = null;
-});
-endTransition.addEventListener('wheel', (event) => {
-  if (event.deltaX > 0 || event.deltaY > 0) {
-    event.preventDefault();
-    startInsightExperience();
+}
+
+/* 시작 버튼에 사용자가 만든 프레임 이미지를 표시 */
+.start-button {
+  width: min(420px, 78vw);
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 2048 / 684;
+  padding: 0;
+  background: url('../images/background/message-button-pink.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+  clip-path: none;
+}
+
+.start-button::before {
+  display: none;
+}
+
+/* 캐릭터 선택 후 이어지는 시뮬레이션 장면 */
+.simulation-screen {
+  background: #18223b;
+}
+
+.simulation-background {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  background-image: url('../images/background/bg-morning-e.png');
+  background-position: center;
+  background-size: cover;
+}
+
+.pixel-transition-canvas {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+  transition: opacity 220ms steps(5, end);
+}
+
+.pixel-transition-canvas.is-clearing {
+  opacity: 0;
+}
+
+.simulation-character {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 5%;
+  width: min(25vw, 330px);
+  height: min(42vh, 390px);
+  object-fit: contain;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 180ms steps(5, end);
+}
+
+.simulation-character.is-visible {
+  opacity: 1;
+}
+
+.moving-character {
+  position: fixed;
+  z-index: 1000;
+  object-fit: contain;
+  pointer-events: none;
+  will-change: left, top, width, height;
+}
+
+/* 이전 선택 화면은 짧은 단계로 픽셀처럼 해체 */
+.character-screen.is-pixel-leaving .scene-background,
+.character-screen.is-pixel-leaving .scene-shade,
+.character-screen.is-pixel-leaving .character-content {
+  animation: pixel-scene-away 560ms steps(8, end) forwards;
+}
+
+@keyframes pixel-scene-away {
+  0% {
+    opacity: 1;
+    filter: contrast(1) blur(0);
+    transform: scale(1);
   }
-}, { passive: false });
-insightScreen.addEventListener('wheel', (event) => {
-  const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX)
-    ? event.deltaY
-    : event.deltaX;
-  if (delta === 0) return;
-  event.preventDefault();
-  insightTrack.scrollLeft += delta;
-}, { passive: false });
-insightTrack.addEventListener('scroll', () => {
-  window.requestAnimationFrame(() => {
-    updateInsightProgress();
-    updateTimelineParallax();
-  });
-});
-insightTrack.addEventListener('click', (event) => {
-  const durationRow = event.target.closest('.duration-chart-row');
-  if (durationRow) {
-    const durationChart = durationRow.closest('.duration-chart');
-    durationChart.classList.add('has-selection');
-    durationChart.querySelectorAll('.duration-chart-row').forEach((row) => {
-      row.setAttribute('aria-pressed', String(row === durationRow));
-    });
-    durationRow.closest('.duration-panel')
-      .querySelector('[data-duration-selection]').textContent =
-        durationRow.dataset.durationSummary;
-    return;
+
+  45% {
+    opacity: 0.85;
+    filter: contrast(1.4) blur(1px);
+    transform: scale(0.985);
   }
-  showInsightDetail(event);
-  if (event.target.closest('#insight-replay')) restartSimulation();
-});
-window.addEventListener('resize', () => {
-  if (!insightScreen.hidden) {
-    layoutTimelinePanel();
-    updateTimelineParallax();
-    updateInsightProgress();
+
+  100% {
+    opacity: 0;
+    filter: contrast(2) blur(2px);
+    transform: scale(0.94);
   }
-});
+}
+
+.data-copy,
+.result-copy,
+.source-copy {
+  font-family: var(--font-reading);
+  line-height: 1.7;
+}
+
+@media (max-width: 620px) {
+  .simulation-character {
+    width: min(48vw, 230px);
+    height: min(34vh, 280px);
+    bottom: 6%;
+  }
+}
+
+/* 거리 시뮬레이션: 서로 다른 깊이의 레이어를 한 카메라 위치로 이동 */
+.simulation-screen {
+  display: block;
+  padding: 0;
+  height: 100svh;
+  min-height: 100svh;
+  background: #45b5f1;
+  user-select: none;
+  touch-action: none;
+}
+
+.simulation-background { position: absolute; z-index: 0; inset: 0; overflow: hidden; background: linear-gradient(#43b6f4 0%, #79d4ff 68%, #8fc5e8 100%); }
+.parallax-layer, .cloud-layer, .shop-world { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.parallax-layer { z-index: 1; }
+.cloud-layer { z-index: 1; }
+.city-layer { z-index: 2; }
+.forest-layer { z-index: 3; }
+.sidewalk-layer { z-index: 4; }
+.parallax-tile { position: absolute; top: 0; width: 100vw; height: 100%; object-fit: fill; image-rendering: pixelated; }
+.parallax-tile.is-mirrored { transform: scaleX(-1); }
+.sidewalk-layer .parallax-tile { top: var(--sidewalk-image-offset-y); height: 110%; }
+.city-layer .parallax-tile { top: var(--city-image-offset-y); height: 111%; }
+.forest-layer .parallax-tile { top: var(--forest-image-offset-y); height: 103%; }
+.cloud-layer img { position: absolute; width: clamp(130px, 25vw, 460px); height: auto; image-rendering: pixelated; }
+.cloud-layer img:nth-child(1) { top: 17%; left: 7%; width: clamp(190px, 34vw, 590px); }
+.cloud-layer img:nth-child(2) { top: 20%; left: 68%; width: clamp(145px, 24vw, 410px); }
+.cloud-layer img:nth-child(3) { top: 48%; left: 35%; width: clamp(190px, 33vw, 560px); }
+.cloud-layer img:nth-child(4) { top: 52%; left: 82%; width: clamp(130px, 20vw, 340px); }
+.shop-world { z-index: 5; overflow: visible; }
+.shop { position: absolute; bottom: calc(15% - 10px + var(--shop-vertical-lift)); padding: 0; border: 0; background: transparent; transform: none; pointer-events: auto; cursor: pointer; transition: filter 160ms steps(4, end), transform 160ms steps(4, end); }
+.shop img { width: 100%; height: 100%; object-fit: contain; object-position: center bottom; image-rendering: pixelated; transition: filter 180ms steps(4, end); }
+.shop:hover:not(:disabled), .shop:focus-visible { z-index: 2; filter: brightness(1.16) drop-shadow(0 0 18px rgb(255 235 106 / 85%)); transform: scale(1.035); outline: none; }
+.shop:active:not(:disabled) { transform: scale(.97); }
+.shop:focus-visible { filter: brightness(1.18) drop-shadow(0 0 22px #fff27a); }
+.shop::before { position: absolute; z-index: 2; top: 9%; right: 12%; content: '✦'; color: #fff3a2; font-size: clamp(20px, 3vw, 38px); opacity: 0; pointer-events: none; text-shadow: 0 0 12px #fff; }
+.shop:hover:not(:disabled)::before, .shop:focus-visible::before { animation: shop-sparkle 650ms steps(4, end) infinite alternate; }
+.shop:disabled { cursor: default; }
+.shop-status { display: none; }
+.simulation-character { z-index: 6; left: 42%; bottom: calc(3% - 40px); width: clamp(120px, 16vw, 300px); height: min(42vh, 420px); object-fit: contain; image-rendering: pixelated; opacity: 1; transition: none; will-change: left, transform; }
+.simulation-character.is-visible { opacity: 1; }
+.simulation-hud { position: absolute; z-index: 7; top: clamp(16px, 3vh, 34px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 7px; width: max-content; max-width: calc(100% - 28px); text-align: center; text-shadow: 0 3px 0 #254d78, 0 4px 8px #16233c; }
+.scene-label { margin: 0; color: #fff4ce; font-size: clamp(18px, 2.4vw, 31px); }
+.walk-hint { margin: 0; color: #fff; font-family: var(--font-reading); font-size: clamp(12px, 1.25vw, 16px); }
+.walk-hint span { color: #ffe66d; padding-inline: 5px; }
+.walk-controls { position: absolute; z-index: 8; left: 18px; bottom: 18px; display: none; gap: 10px; }
+.walk-controls button { width: 54px; height: 54px; border: 3px solid #fff2d6; background: #188dd3; box-shadow: 0 5px 0 #124d80; color: #fff; font-size: 22px; touch-action: none; }
+.choice-overlay { position: absolute; z-index: 20; inset: 0; display: grid; place-items: center; padding: 22px; background: rgb(0 0 0 / 66%); animation: overlay-dim 180ms steps(5, end) both; }
+.choice-overlay[hidden] { display: none; }
+.choice-panel { position: relative; display: flex; align-items: center; width: min(940px, 94vw); min-height: 310px; padding: clamp(34px, 6vw, 68px); background: url('../images/background/message-frame-red.png') center / 100% 100% no-repeat; animation: choice-pop 260ms steps(5, end) both; }
+.choice-copy { width: 72%; color: #243252; text-align: center; }
+.choice-eyebrow { margin: 0 0 14px; color: #bd3d58; font-size: clamp(13px, 1.5vw, 18px); letter-spacing: .08em; }
+.choice-panel h2 { margin: 0 auto 20px; font-size: clamp(19px, 2.7vw, 31px); line-height: 1.45; }
+.choice-actions { display: flex; justify-content: center; gap: clamp(10px, 2vw, 22px); }
+.choice-button { width: min(250px, 45%); min-height: 72px; border: 0; background-position: center; background-size: 100% 100%; background-repeat: no-repeat; color: #243252; cursor: pointer; filter: drop-shadow(0 4px 0 rgb(31 30 46 / 45%)); }
+.choice-button span { display: block; padding: 8px; font-size: clamp(16px, 1.9vw, 23px); text-shadow: 0 1px #fff; }
+.choice-button:hover { transform: translateY(-3px); filter: brightness(1.08) drop-shadow(0 6px 0 rgb(31 30 46 / 45%)); }
+.choice-buy { background-image: url('../images/background/message-button-blue.png'); }
+.choice-skip { background-image: url('../images/background/message-button-pink.png'); }
+.choice-item { position: absolute; right: 5%; top: 50%; width: 22%; max-height: 74%; object-fit: contain; transform: translateY(-50%); image-rendering: pixelated; }
+.choice-timer { width: 76%; height: 15px; margin: 17px auto 0; overflow: hidden; border: 2px solid #612337; background: #f4c7ac; box-shadow: 0 0 0 3px rgb(255 255 255 / 65%); }
+.timer-bar { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #79cf68, #ffe66d, #ff5d69); transform-origin: left center; }
+.timer-caption { margin: 9px 0 0; color: #5c3b46; font-size: clamp(16px, 1.8vw, 21px); }
+.timer-caption strong { display: inline-block; min-width: 2.3em; color: #d93f55; font-family: var(--font-title); font-size: 1.35em; font-variant-numeric: tabular-nums; }
+.timer-caption span { font-size: .8em; }
+.choice-overlay.is-urgent .timer-caption strong { animation: timer-pulse 380ms steps(2, end) infinite alternate; }
+.choice-overlay.is-urgent .timer-bar { background: #ed3f50; }
+.choice-result { position: absolute; z-index: 9; top: auto; left: var(--choice-result-horizontal-position); bottom: var(--choice-result-vertical-position); width: var(--choice-result-width); height: var(--choice-result-height); transform: translateX(-50%); margin: 0; padding: 12px 22px; border: 3px solid #fff0d0; background: rgb(25 38 67 / 94%); box-shadow: 0 5px 0 #131c33; color: white; font-size: var(--choice-result-font-size); white-space: pre-line; pointer-events: none; }
+.choice-result[hidden] { display: none; }
+
+@media (max-width: 620px) {
+  .simulation-screen { height: 100svh; }
+  .walk-controls { display: flex; }
+  .simulation-character { width: min(31vw, 180px); height: 34vh; bottom: calc(15% - 40px); }
+  .shop { bottom: calc(15% - 10px + var(--shop-vertical-lift)); }
+  .choice-panel { min-height: 290px; padding: 38px 20px; }
+  .choice-copy { width: 100%; }
+  .choice-panel h2 { padding-right: 20%; font-size: clamp(17px, 4.1vw, 23px); }
+  .choice-item { right: 4%; top: 38%; width: 23%; }
+  .choice-actions { flex-direction: column; align-items: center; }
+  .choice-button { width: min(280px, 76%); min-height: 58px; }
+  .choice-button span { font-size: 17px; }
+  .choice-timer { width: 76%; margin-top: 10px; }
+  .timer-caption { font-size: 12px; }
+}
+
+@keyframes shop-sparkle { from { opacity: .2; transform: scale(.75) rotate(-15deg); } to { opacity: 1; transform: scale(1.18) rotate(15deg); } }
+@keyframes overlay-dim { from { background-color: rgb(0 0 0 / 0%); } to { background-color: rgb(0 0 0 / 66%); } }
+@keyframes choice-pop { from { opacity: .7; transform: scale(.94); } to { opacity: 1; transform: scale(1); } }
+@keyframes timer-pulse { from { transform: scale(1); } to { transform: scale(1.13); } }
+.choice-overlay {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(8px, 2vw, 20px);
+  background: rgb(0 0 0 / 66%);
+}
+
+.choice-overlay[hidden] {
+  display: none;
+}
+
+.choice-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 24%);
+  grid-template-rows: 28% minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(8px, 2vw, 20px);
+  width: min(1040px, 94vw, 155svh);
+  aspect-ratio: 1672 / 941;
+  min-height: 0;
+  padding: clamp(18px, 4vw, 42px) 9.5% clamp(20px, 4.5vw, 46px);
+  border: 0;
+  background-color: transparent;
+  background-image: url("../images/background/message-frame-red.png");
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  box-shadow: none;
+  animation: choice-pop 260ms steps(5, end) both;
+}
+
+.choice-eyebrow {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(13px, 1.5vw, 18px);
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-shadow: none;
+}
+
+.choice-copy {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: center;
+  width: auto;
+  margin: 0;
+  color: #fff;
+  text-align: center;
+  line-height: 1.5;
+}
+
+.choice-panel h2 {
+  margin: 0 0 clamp(6px, 1vw, 14px);
+  color: #fff;
+  font-family: var(--font-game);
+  font-size: clamp(16px, 2.1vw, 28px);
+  line-height: 1.28;
+}
+
+.choice-actions {
+  display: flex;
+  justify-content: center;
+  gap: clamp(4px, 1vw, 12px);
+}
+
+.choice-button {
+  display: grid;
+  place-items: center;
+  width: min(240px, 48%);
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 3 / 1;
+  border: 0;
+  padding: 0 4px;
+  background-color: transparent;
+  background-position: center;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: #243252;
+  cursor: pointer;
+  box-shadow: none;
+  filter: none;
+  transition: transform 140ms steps(4, end), filter 140ms steps(4, end);
+}
+
+.choice-button span {
+  font-size: clamp(11px, 1.55vw, 20px);
+  line-height: 1.1;
+  text-align: center;
+  text-shadow: 0 1px #fff;
+}
+
+.choice-button:hover {
+  transform: translateY(-3px) scale(1.03);
+  filter: brightness(1.08);
+}
+
+.choice-buy {
+  background-image: url("../images/background/message-button-blue.png");
+}
+
+.choice-skip {
+  background-image: url("../images/background/message-button-pink.png");
+}
+
+.choice-item {
+  grid-column: 2;
+  grid-row: 2;
+  position: static;
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+  transform: none;
+  image-rendering: pixelated;
+}
+
+.choice-timer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  margin: auto 0 0;
+}
+
+.choice-timer {
+  width: 100%;
+  min-width: 0;
+  height: clamp(8px, 1.2vw, 14px);
+  margin: 0;
+  overflow: hidden;
+  border: 2px solid #612337;
+  background: #f4c7ac;
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 65%);
+}
+
+.timer-bar {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #79cf68, #ffe66d, #ff5d69);
+  transform-origin: left center;
+}
+
+.timer-caption {
+  position: static;
+  align-self: center;
+  width: max-content;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(11px, 1.4vw, 18px);
+  text-align: left;
+  white-space: nowrap;
+  transform: none;
+}
+
+.timer-caption strong {
+  display: inline-block;
+  min-width: 2.3em;
+  color: #d93f55;
+  font-family: var(--font-title);
+  font-size: 1.3em;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-caption span {
+  font-size: 0.85em;
+}
+
+.choice-overlay.is-urgent .timer-caption strong {
+  animation: timer-pulse 380ms steps(2, end) infinite alternate;
+}
+
+.choice-overlay.is-urgent .timer-bar {
+  background: #ed3f50;
+}
+
+@media (max-width: 620px) {
+  .choice-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(58px, 25%);
+    grid-template-rows: 22% minmax(0, 1fr);
+    column-gap: 6px;
+    width: min(94vw, 155svh);
+    padding: 14px 8% 20px;
+  }
+
+  .choice-eyebrow {
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
+
+  .choice-panel h2 {
+    margin-bottom: 3px;
+    font-size: clamp(10px, 3.4vw, 16px);
+    line-height: 1.1;
+  }
+
+  .choice-item {
+    position: static;
+    width: 100%;
+    height: 100%;
+    transform: none;
+  }
+
+  .choice-actions {
+    gap: 4px;
+  }
+
+  .choice-button {
+    width: min(240px, 48%);
+    min-height: 0;
+    padding: 0 2px;
+  }
+
+  .choice-button span {
+    font-size: clamp(9px, 3.2vw, 13px);
+  }
+
+  .choice-actions.is-grid {
+    gap: 4px;
+  }
+
+  .choice-actions.is-grid .choice-button {
+    width: 100%;
+    height: 23px;
+    min-height: 23px;
+    aspect-ratio: auto;
+  }
+
+  .choice-actions.is-grid .choice-button span {
+    font-size: clamp(8px, 2.6vw, 11px);
+    line-height: 1;
+  }
+}
+
+.simulation-screen.is-complete .simulation-hud,
+.simulation-screen.is-complete .walk-controls,
+.simulation-screen.is-complete .shop-world,
+.simulation-screen.is-complete .simulation-character {
+  visibility: hidden;
+}
+
+.end-transition[hidden],
+.insight-screen[hidden] {
+  display: none !important;
+}
+
+.end-transition {
+  position: absolute;
+  z-index: 18;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(20px, 5vw, 72px);
+  overflow: hidden;
+  background: rgb(5 8 18 / 76%);
+  touch-action: pan-y;
+  animation: overlay-dim 360ms ease both;
+}
+
+.end-transition-card {
+  display: flex;
+  width: min(760px, 100%);
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 2vh, 22px);
+  padding: clamp(20px, 4vw, 48px);
+  border: 4px solid #ffe66d;
+  background: rgb(19 28 49 / 88%);
+  box-shadow: 0 0 0 6px #18223b, 0 14px 0 rgb(5 8 18 / 70%);
+  color: #fff1d8;
+  text-align: center;
+}
+
+.insight-eyebrow {
+  margin: 0;
+  color: #ffe66d;
+  font-family: var(--font-game);
+  font-size: clamp(12px, 1.4vw, 18px);
+  letter-spacing: 0.12em;
+}
+
+.end-transition-card h2 {
+  max-width: 100%;
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: clamp(28px, 5vw, 58px);
+  font-weight: 400;
+  line-height: 1.25;
+  text-shadow: 0 4px 0 #26395d;
+}
+
+.end-transition-card > p:last-child {
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: clamp(13px, 1.6vw, 18px);
+}
+
+.end-question {
+  display: grid;
+  width: clamp(92px, 14vw, 172px);
+  aspect-ratio: 1;
+  place-items: center;
+  border: 5px solid #fff1d8;
+  background: #e84579;
+  box-shadow: 0 0 0 5px #213553, 0 10px 0 #131c33;
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--font-title);
+  font-size: clamp(64px, 12vw, 138px);
+  line-height: 1;
+  transition: transform 160ms steps(4, end), filter 160ms steps(4, end);
+}
+
+.end-question:hover,
+.end-question:focus-visible {
+  filter: brightness(1.12);
+  transform: translateY(-5px) scale(1.03);
+}
+
+.end-question:focus-visible,
+.insight-nav-button:focus-visible,
+.evidence-choice:focus-visible,
+.speed-step:focus-visible,
+.summary-replay:focus-visible {
+  outline: 4px solid #ffe66d;
+  outline-offset: 4px;
+}
+
+.insight-screen {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+  background: #111a2d;
+  color: #fff1d8;
+  font-family: var(--font-game);
+  isolation: isolate;
+}
+
+.insight-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.insight-track::-webkit-scrollbar {
+  display: none;
+}
+
+.insight-panel {
+  position: relative;
+  display: flex;
+  flex: 0 0 100%;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  padding: 88px clamp(22px, 5vw, 72px) 112px;
+  background-color: #152038;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.insight-panel::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: linear-gradient(110deg, rgb(9 15 30 / 76%), rgb(9 15 30 / 50%));
+  content: '';
+}
+
+.timeline-panel,
+.speed-panel {
+  background-image: url('../images/background/bg-town-shop-sunset.png');
+}
+
+.duration-panel,
+.closure-panel,
+.summary-panel {
+  background-image: url('../images/background/bg-street-night.png');
+}
+
+.impact-panel {
+  background-image: url('../images/background/bg-street-light-night.png');
+}
+
+.remnant-panel {
+  background-image: url('../images/background/bg-street-block.png');
+}
+
+.insight-panel-content {
+  position: relative;
+  z-index: 1;
+  width: min(1240px, 100%);
+  max-height: 100%;
+  margin-inline: auto;
+  animation: insight-enter 360ms ease both;
+}
+
+.insight-topbar {
+  position: absolute;
+  z-index: 5;
+  top: clamp(12px, 2.5vh, 26px);
+  right: clamp(18px, 4vw, 56px);
+  left: clamp(18px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  pointer-events: none;
+}
+
+.insight-brand {
+  margin: 0;
+  color: #fff1d8;
+  font-size: clamp(12px, 1.4vw, 17px);
+  text-shadow: 0 2px 0 #18233d;
+}
+
+.insight-progress-wrap {
+  display: flex;
+  min-width: 150px;
+  align-items: center;
+  gap: 12px;
+  color: #fff1d8;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  text-shadow: 0 2px 0 #18233d;
+}
+
+.insight-progress {
+  width: clamp(90px, 16vw, 220px);
+  height: 10px;
+  overflow: hidden;
+  appearance: none;
+  border: 2px solid #fff1d8;
+  background: rgb(12 20 36 / 72%);
+}
+
+.insight-progress::-webkit-progress-bar {
+  background: rgb(12 20 36 / 72%);
+}
+
+.insight-progress::-webkit-progress-value {
+  background: #ffe66d;
+}
+
+.insight-progress::-moz-progress-bar {
+  background: #ffe66d;
+}
+
+.insight-navigation {
+  position: absolute;
+  z-index: 6;
+  right: clamp(14px, 4vw, 56px);
+  bottom: clamp(12px, 2.5vh, 26px);
+  left: clamp(14px, 4vw, 56px);
+  display: grid;
+  grid-template-columns: minmax(92px, 1fr) minmax(0, 2fr) minmax(92px, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.insight-nav-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid #fff1d8;
+  padding: 8px 14px;
+  background: #1677b8;
+  box-shadow: 0 4px 0 #132443;
+  color: #fff;
+  cursor: pointer;
+  font-size: 15px;
+}
+
+.insight-nav-button:last-child {
+  justify-self: end;
+}
+
+.insight-nav-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.insight-current {
+  margin: 0;
+  color: #fff1d8;
+  font-family: var(--font-reading);
+  font-size: clamp(12px, 1.4vw, 16px);
+  text-align: center;
+  text-shadow: 0 2px 0 #18233d;
+}
+
+.insight-scene-kicker {
+  margin: 0 0 10px;
+  color: #ffe66d;
+  font-size: clamp(12px, 1.35vw, 17px);
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 #18233d;
+}
+
+.insight-panel h1 {
+  max-width: 1000px;
+  margin: 0 0 12px;
+  color: #fff7e8;
+  font-family: var(--font-title);
+  font-size: clamp(30px, 4.7vw, 62px);
+  font-weight: 400;
+  line-height: 1.2;
+  text-shadow: 0 4px 0 #1a2c4c;
+}
+
+.insight-lead {
+  max-width: 950px;
+  margin: 0 0 clamp(16px, 2.4vh, 26px);
+  color: #fff8eb;
+  font-family: var(--font-reading);
+  font-size: clamp(14px, 1.55vw, 19px);
+  line-height: 1.55;
+  text-shadow: 0 2px 4px #101a2d;
+}
+
+.insight-source-note {
+  margin: 14px 0 0;
+  color: #fff1d8;
+  font-family: var(--font-reading);
+  font-size: clamp(11px, 1.1vw, 14px);
+  line-height: 1.45;
+  text-shadow: 0 2px 4px #101a2d;
+}
+
+.insight-source-note a {
+  color: #ffe66d;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.timeline-panel::before {
+  background: linear-gradient(180deg, rgb(9 16 31 / 56%), rgb(9 16 31 / 82%));
+}
+
+.timeline-panel .insight-panel-content {
+  padding: clamp(18px, 3vw, 36px);
+  border: 3px solid rgb(255 241 216 / 88%);
+  background: rgb(13 24 42 / 72%);
+  box-shadow: 0 8px 0 rgb(7 13 25 / 65%);
+}
+
+.timeline-panel h1 {
+  font-size: clamp(29px, 4vw, 52px);
+}
+
+.timeline-panel .insight-lead {
+  margin-bottom: 12px;
+}
+
+.timeline-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: center;
+  height: 22px;
+  margin: 0 0 8px;
+}
+
+.timeline-rail::before {
+  position: absolute;
+  right: 8%;
+  left: 8%;
+  height: 4px;
+  background: #ffe66d;
+  content: '';
+}
+
+.timeline-rail span {
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  justify-self: center;
+  border: 3px solid #172440;
+  border-radius: 50%;
+  background: #ffe66d;
+}
+
+.timeline-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(10px, 1.5vw, 20px);
+}
+
+.timeline-card {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 218px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  padding: 12px clamp(10px, 1.6vw, 20px);
+  border: 2px solid #fff1d8;
+  background: rgb(255 241 216 / 96%);
+  box-shadow: 0 5px 0 #25395b;
+  color: #182440;
+  text-align: center;
+}
+
+.timeline-number {
+  position: absolute;
+  top: 8px;
+  left: 9px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: #1d4773;
+  color: #fff;
+  font-size: 12px;
+}
+
+.timeline-art {
+  display: grid;
+  width: clamp(64px, 8vw, 104px);
+  height: clamp(64px, 8vw, 104px);
+  place-items: center;
+  margin-top: 6px;
+}
+
+.timeline-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.timeline-copy {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+}
+
+.timeline-year {
+  margin: 0;
+  color: #c6406b;
+  font-size: clamp(15px, 1.65vw, 21px);
+}
+
+.timeline-copy h2 {
+  margin: 0;
+  font-size: clamp(15px, 1.8vw, 23px);
+  line-height: 1.25;
+}
+
+.timeline-copy > p:not(.timeline-year) {
+  margin: 0;
+  color: #48566f;
+  font-family: var(--font-reading);
+  font-size: clamp(11px, 1.2vw, 15px);
+  line-height: 1.35;
+}
+
+.timeline-sources {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 8px;
+}
+
+.timeline-sources a {
+  color: #1d5e8e;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.9vw, 11px);
+  line-height: 1.25;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.timeline-panel .insight-source-note {
+  margin-top: 11px;
+  font-size: 12px;
+}
+
+.lifecycle-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 18px;
+}
+
+.lifecycle-step {
+  position: relative;
+  min-width: 0;
+  padding: 15px 16px;
+  border: 2px solid #fff1d8;
+  background: rgb(18 39 64 / 88%);
+  box-shadow: 0 5px 0 rgb(9 17 31 / 65%);
+}
+
+.lifecycle-step:not(:last-child)::after {
+  position: absolute;
+  top: 50%;
+  right: -17px;
+  z-index: 2;
+  color: #ffe66d;
+  content: '→';
+  font-size: 20px;
+  transform: translateY(-50%);
+}
+
+.lifecycle-index {
+  color: #ffe66d;
+  font-size: 12px;
+}
+
+.lifecycle-step h2 {
+  margin: 5px 0;
+  color: #fff1d8;
+  font-size: clamp(16px, 1.8vw, 22px);
+}
+
+.lifecycle-step p {
+  margin: 0;
+  color: #e7e4dc;
+  font-family: var(--font-reading);
+  font-size: clamp(11px, 1.1vw, 14px);
+  line-height: 1.4;
+}
+
+.duration-records {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px 10px;
+}
+
+.duration-record {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 10px;
+  border-left: 4px solid #70d3a0;
+  background: rgb(10 19 35 / 78%);
+  font-size: clamp(11px, 1.15vw, 14px);
+}
+
+.duration-record-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.duration-record-heading > span {
+  color: #ffe66d;
+  white-space: nowrap;
+}
+
+.duration-record strong {
+  overflow: hidden;
+  color: #fff1d8;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duration-bar {
+  height: 8px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 18%);
+}
+
+.duration-bar span {
+  display: block;
+  height: 100%;
+  background: #70d3a0;
+}
+
+.duration-record a {
+  color: #d7ecff;
+  font-family: var(--font-reading);
+  font-size: 9px;
+  line-height: 1.25;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.evidence-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(260px, 0.95fr);
+  align-items: stretch;
+  gap: clamp(14px, 2vw, 24px);
+}
+
+.evidence-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(8px, 1.2vw, 14px);
+}
+
+.evidence-choice {
+  display: flex;
+  min-width: 0;
+  min-height: 190px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid #fff1d8;
+  padding: 12px;
+  background: rgb(18 35 59 / 86%);
+  box-shadow: 0 5px 0 rgb(8 14 26 / 72%);
+  color: #fff1d8;
+  cursor: pointer;
+  text-align: center;
+}
+
+.evidence-choice[aria-pressed='true'] {
+  border-color: #ffe66d;
+  background: rgb(36 57 84 / 94%);
+  transform: translateY(-3px);
+}
+
+.evidence-art {
+  display: grid;
+  width: clamp(58px, 7vw, 92px);
+  height: clamp(58px, 7vw, 92px);
+  place-items: center;
+}
+
+.evidence-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.evidence-choice-title {
+  font-size: clamp(13px, 1.4vw, 17px);
+  line-height: 1.25;
+}
+
+.evidence-choice-hint {
+  color: #ffe66d;
+  font-family: var(--font-reading);
+  font-size: 11px;
+}
+
+.evidence-detail {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(18px, 2.4vw, 30px);
+  border: 3px solid #fff1d8;
+  background: rgb(255 241 216 / 96%);
+  box-shadow: 0 6px 0 rgb(8 14 26 / 72%);
+  color: #192641;
+}
+
+.detail-overline {
+  margin: 0 0 8px;
+  color: #bd3d58;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.evidence-detail h2 {
+  margin: 0 0 8px;
+  font-size: clamp(18px, 2vw, 25px);
+  line-height: 1.25;
+}
+
+.detail-copy {
+  margin: 0 0 12px;
+  font-family: var(--font-reading);
+  font-size: clamp(13px, 1.3vw, 16px);
+  line-height: 1.55;
+}
+
+.detail-source {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid rgb(25 38 65 / 24%);
+  color: #4a5870;
+  font-family: var(--font-reading);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.detail-source-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.detail-source-links a {
+  color: #2853a4;
+  font-family: var(--font-reading);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.closure-panel .evidence-layout,
+.remnant-panel .evidence-layout {
+  grid-template-columns: minmax(0, 1.15fr) minmax(250px, 0.85fr);
+}
+
+.remnant-panel .evidence-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.remnant-panel .evidence-choice {
+  min-height: 142px;
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.remnant-panel .evidence-art {
+  flex: 0 0 clamp(52px, 6vw, 78px);
+}
+
+.speed-flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0 0 14px;
+}
+
+.speed-step {
+  display: flex;
+  min-width: 0;
+  min-height: 84px;
+  align-items: center;
+  gap: 12px;
+  border: 2px solid #fff1d8;
+  padding: 12px;
+  background: rgb(21 40 65 / 90%);
+  box-shadow: 0 5px 0 rgb(8 14 26 / 72%);
+  color: #fff1d8;
+  cursor: pointer;
+  text-align: left;
+}
+
+.speed-step[aria-pressed='true'] {
+  border-color: #ffe66d;
+  background: rgb(48 69 92 / 96%);
+}
+
+.speed-number {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: #e84579;
+  color: #fff;
+  font-family: var(--font-title);
+  font-size: 18px;
+}
+
+.speed-title {
+  font-size: clamp(12px, 1.4vw, 17px);
+  line-height: 1.25;
+}
+
+.speed-detail {
+  min-height: 132px;
+}
+
+.summary-panel .insight-panel-content {
+  max-width: 920px;
+  padding: clamp(24px, 4vw, 48px);
+  border: 3px solid #fff1d8;
+  background: rgb(13 24 42 / 82%);
+  box-shadow: 0 8px 0 rgb(7 13 25 / 70%);
+}
+
+.summary-points {
+  display: grid;
+  gap: 10px;
+  margin: 24px 0;
+}
+
+.summary-points p {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--font-reading);
+  font-size: clamp(14px, 1.5vw, 18px);
+  line-height: 1.5;
+}
+
+.summary-points span {
+  color: #ffe66d;
+  font-family: var(--font-game);
+}
+
+.summary-question {
+  margin: 0 0 20px;
+  color: #ffe66d;
+  font-size: clamp(17px, 2vw, 24px);
+}
+
+.summary-replay {
+  min-height: 48px;
+  border: 2px solid #fff1d8;
+  padding: 10px 22px;
+  background: #1677b8;
+  box-shadow: 0 5px 0 #132443;
+  color: #fff;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+@keyframes insight-enter {
+  from {
+    opacity: 0.55;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 760px) {
+  .insight-panel {
+    padding: 76px 18px 96px;
+  }
+
+  .timeline-panel .insight-panel-content {
+    padding: 14px;
+  }
+
+  .timeline-panel h1 {
+    font-size: clamp(25px, 7vw, 38px);
+  }
+
+  .timeline-panel .insight-lead {
+    margin-bottom: 8px;
+    font-size: 13px;
+  }
+
+  .timeline-rail {
+    margin-bottom: 4px;
+  }
+
+  .timeline-cards {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .timeline-card {
+    min-height: 92px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 7px 10px 7px 38px;
+    text-align: left;
+  }
+
+  .timeline-number {
+    top: 50%;
+    left: 7px;
+    transform: translateY(-50%);
+  }
+
+  .timeline-art {
+    width: 66px;
+    height: 66px;
+    flex: 0 0 66px;
+    margin: 0;
+  }
+
+  .timeline-copy {
+    justify-items: start;
+  }
+
+  .timeline-year {
+    font-size: 15px;
+  }
+
+  .timeline-copy h2 {
+    font-size: 16px;
+  }
+
+  .timeline-copy > p:not(.timeline-year) {
+    font-size: 11px;
+  }
+
+  .timeline-sources {
+    justify-content: flex-start;
+  }
+
+  .timeline-sources a {
+    font-size: 9px;
+  }
+
+  .timeline-panel .insight-source-note {
+    margin-top: 8px;
+    font-size: 10px;
+  }
+
+  .lifecycle-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .lifecycle-step {
+    padding: 9px 10px;
+  }
+
+  .lifecycle-step:not(:last-child)::after {
+    display: none;
+  }
+
+  .lifecycle-step h2 {
+    font-size: 16px;
+  }
+
+  .lifecycle-step p {
+    font-size: 11px;
+  }
+
+  .duration-records {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .duration-record {
+    gap: 2px;
+    padding: 5px 7px;
+    font-size: 10px;
+  }
+
+  .duration-record strong {
+    font-size: 10px;
+  }
+
+  .duration-record-heading > span {
+    font-size: 10px;
+  }
+
+  .duration-record a {
+    font-size: 8px;
+  }
+
+  .evidence-layout,
+  .closure-panel .evidence-layout,
+  .remnant-panel .evidence-layout {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .evidence-list {
+    gap: 6px;
+  }
+
+  .evidence-choice {
+    min-height: 112px;
+    gap: 4px;
+    padding: 7px 5px;
+  }
+
+  .evidence-art {
+    width: 46px;
+    height: 46px;
+  }
+
+  .evidence-choice-title {
+    font-size: 10px;
+  }
+
+  .evidence-choice-hint {
+    font-size: 9px;
+  }
+
+  .evidence-detail {
+    padding: 12px;
+  }
+
+  .evidence-detail h2 {
+    font-size: 17px;
+  }
+
+  .detail-copy {
+    margin-bottom: 7px;
+    font-size: 12px;
+  }
+
+  .detail-source {
+    padding-top: 7px;
+    font-size: 10px;
+  }
+
+  .detail-source-links {
+    gap: 5px;
+    margin-top: 7px;
+  }
+
+  .detail-source-links a {
+    font-size: 9px;
+  }
+
+  .remnant-panel .evidence-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .remnant-panel .evidence-choice {
+    min-height: 76px;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .remnant-panel .evidence-art {
+    flex: 0 0 42px;
+    width: 42px;
+    height: 42px;
+  }
+
+  .speed-flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-bottom: 8px;
+  }
+
+  .speed-step {
+    min-height: 62px;
+    gap: 7px;
+    padding: 7px;
+  }
+
+  .speed-number {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+    font-size: 14px;
+  }
+
+  .speed-title {
+    font-size: 11px;
+  }
+
+  .speed-detail {
+    min-height: auto;
+    padding: 10px;
+  }
+
+  .insight-navigation {
+    grid-template-columns: 80px minmax(0, 1fr) 80px;
+    gap: 6px;
+  }
+
+  .insight-nav-button {
+    min-height: 40px;
+    gap: 4px;
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+
+  .insight-current {
+    font-size: 11px;
+  }
+
+  .insight-brand {
+    font-size: 11px;
+  }
+
+  .insight-progress-wrap {
+    min-width: 0;
+    gap: 6px;
+    font-size: 10px;
+  }
+
+  .insight-progress {
+    width: 72px;
+    height: 8px;
+  }
+
+  .summary-panel .insight-panel-content {
+    padding: 18px;
+  }
+}
+
+@media (max-height: 620px) and (min-width: 761px) {
+  .insight-panel {
+    padding-top: 66px;
+    padding-bottom: 82px;
+  }
+
+  .timeline-card {
+    min-height: 170px;
+  }
+
+  .evidence-choice {
+    min-height: 150px;
+  }
+
+  .insight-panel h1 {
+    font-size: clamp(27px, 3.8vw, 46px);
+  }
+
+  .insight-lead {
+    margin-bottom: 12px;
+  }
+}
+
+@media (max-width: 620px) and (max-height: 500px) {
+  .choice-overlay {
+    padding: 8px;
+  }
+
+  .choice-panel {
+    width: min(94vw, 120svh);
+  }
+}
+
+.choice-eyebrow,
+.choice-panel h2,
+.timer-caption,
+.timer-caption strong,
+.timer-caption span {
+  color: #fff;
+  text-shadow: none;
+}
+
+.shop[hidden],
+.choice-actions[hidden],
+.choice-button[hidden],
+.choice-timer-row[hidden] {
+  display: none !important;
+}
+
+.choice-actions.is-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.choice-actions.is-grid .choice-button {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 620px) {
+  .choice-actions.is-grid .choice-button {
+    height: 23px;
+    min-height: 23px;
+  }
+}
+
+/* 모든 선택창의 가게 이름 위치와 크기 조절 */
+.choice-panel #choice-store-name {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-size: clamp(18px, 2vw, 30px);
+  line-height: 1.1;
+  z-index: 2;
+}
+
+.choice-panel {
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.choice-eyebrow,
+.choice-copy,
+.choice-panel h2,
+.timer-caption,
+.timer-caption strong,
+.timer-caption span {
+  color: #111;
+  text-shadow: none;
+}
+
+.choice-eyebrow {
+  font-weight: 700;
+}
+
+.choice-panel h2 {
+  overflow-wrap: anywhere;
+}
+
+.choice-actions:not(.is-grid) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.choice-actions:not(.is-grid) .choice-button {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.choice-button span {
+  color: #111;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+}
+
+.choice-item {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.choice-timer-row {
+  column-gap: clamp(6px, 1vw, 12px);
+}
+
+@media (max-width: 620px) {
+  .choice-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(58px, 25%);
+    grid-template-rows: 24% minmax(0, 1fr);
+    column-gap: 6px;
+    width: min(94vw, 155svh);
+    padding: 14px 8% 18px;
+  }
+
+  .choice-eyebrow {
+    font-size: clamp(11px, 3.4vw, 14px);
+  }
+
+  .choice-panel h2 {
+    margin-bottom: 4px;
+    font-size: clamp(10px, 3.4vw, 16px);
+    line-height: 1.15;
+  }
+
+  .choice-actions:not(.is-grid) {
+    gap: 4px;
+  }
+
+  .choice-actions:not(.is-grid) .choice-button {
+    min-height: 0;
+    padding: 0 2px;
+  }
+
+  .choice-button span {
+    font-size: clamp(9px, 3.2vw, 13px);
+    line-height: 1.1;
+  }
+
+  .choice-item {
+    height: 100%;
+  }
+
+  .choice-timer {
+    height: 8px;
+  }
+
+  .timer-caption {
+    font-size: clamp(10px, 2.8vw, 12px);
+  }
+}
+
+/* Post-simulation redesign overrides: keep these after legacy insight styles. */
+.end-transition {
+  background: transparent;
+  animation: none;
+}
+
+.end-transition-card {
+  width: min(1080px, 100%);
+  gap: clamp(12px, 2.4vh, 24px);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.end-transition-card .insight-eyebrow,
+.end-transition-card h2,
+.end-transition-hint {
+  animation: end-copy-fade 1.4s ease both;
+}
+
+.end-transition-card h2 {
+  font-size: clamp(30px, 5vw, 62px);
+  text-shadow: 0 3px 0 #18233d, 0 0 18px rgb(0 0 0 / 55%);
+  animation-delay: 0.35s;
+}
+
+.end-question {
+  position: relative;
+  display: block;
+  width: auto;
+  height: auto;
+  aspect-ratio: auto;
+  border: 0;
+  padding: 0 12px;
+  background: transparent;
+  box-shadow: none;
+  color: #fff;
+  font-family: var(--font-title);
+  font-size: clamp(112px, 22vh, 220px);
+  line-height: 0.78;
+  text-shadow: 0 4px 0 #1a2c4c, 0 0 18px rgb(0 0 0 / 65%);
+  pointer-events: auto;
+  animation: end-copy-fade 1.2s 0.5s ease both;
+}
+
+.end-question::before {
+  position: absolute;
+  top: calc(100% - 0.08em);
+  left: 50%;
+  color: #fff;
+  content: '.';
+  font-size: 0.48em;
+  line-height: 1;
+  transform: translateX(-50%);
+}
+
+.end-question::after {
+  position: absolute;
+  top: calc(100% + 0.42em);
+  left: 53%;
+  width: 52vw;
+  height: 3px;
+  background: #fff;
+  box-shadow: 0 0 12px rgb(255 255 255 / 70%);
+  content: '';
+  pointer-events: none;
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: end-thread-extend 1.8s 0.8s ease-out forwards;
+}
+
+.end-transition-hint {
+  margin: 0;
+  color: #fff;
+  cursor: pointer;
+  font-family: var(--font-reading);
+  font-size: clamp(13px, 1.6vw, 18px);
+  text-shadow: 0 2px 6px #101a2d;
+  pointer-events: auto;
+  animation-delay: 0.8s;
+}
+
+.end-transition-hint:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@keyframes end-copy-fade {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes end-thread-extend {
+  to { transform: scaleX(1); }
+}
+
+.insight-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: clamp(10px, 2vw, 24px);
+}
+
+.insight-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insight-track {
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+}
+
+.insight-panel {
+  padding: 84px clamp(22px, 5vw, 72px) 72px;
+  scroll-snap-align: none;
+}
+
+.insight-panel-content {
+  width: min(1320px, 100%);
+}
+
+.timeline-panel {
+  --timeline-card-width: clamp(270px, 24vw, 330px);
+  --timeline-card-gap: clamp(22px, 3.5vw, 48px);
+  flex: 0 0 max-content;
+  width: max-content;
+  min-width: max-content;
+  max-width: none;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 0;
+  background-color: #3ba5d6;
+  background-image: none;
+}
+
+.timeline-street {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#42afe6 0%, #82d3f0 63%, #8fc5e8 100%);
+  pointer-events: none;
+}
+
+.timeline-parallax {
+  position: absolute;
+  right: 0;
+  left: 0;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  background-size: 100vw 100%;
+}
+
+.timeline-city {
+  top: var(--city-image-offset-y);
+  z-index: 1;
+  height: 111%;
+  background-image: url('../images/background/be-move-street-city.png');
+}
+
+.timeline-forest {
+  top: var(--forest-image-offset-y);
+  z-index: 2;
+  height: 103%;
+  background-image: url('../images/background/bg-move-street-forest.png');
+}
+
+.timeline-sidewalk {
+  top: var(--sidewalk-image-offset-y);
+  z-index: 3;
+  height: 110%;
+  background-image: url('../images/background/bg-move-street-only.png');
+}
+
+.timeline-shop-row {
+  position: absolute;
+  z-index: 4;
+  bottom: calc(15% - 10px + var(--shop-vertical-lift));
+  left: 0;
+  display: flex;
+  width: max-content;
+  align-items: flex-end;
+  pointer-events: none;
+}
+
+.timeline-shop {
+  display: block;
+  width: auto;
+  height: clamp(110px, 18vh, 170px);
+  flex: 0 0 auto;
+  max-width: none;
+  object-fit: contain;
+  object-position: center bottom;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 5px rgb(5 10 18 / 42%));
+}
+
+.timeline-panel::before {
+  z-index: 5;
+  background: linear-gradient(180deg, rgb(9 16 31 / 30%), rgb(9 16 31 / 64%));
+  pointer-events: none;
+}
+
+.timeline-panel .insight-panel-content {
+  z-index: 6;
+  width: max-content;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: clamp(82px, 10vh, 112px) clamp(30px, 5vw, 68px) 70px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.timeline-panel h1 {
+  max-width: none;
+  font-size: clamp(30px, 4vw, 52px);
+  white-space: nowrap;
+}
+
+.timeline-panel .insight-lead {
+  max-width: min(950px, calc(100vw - 80px));
+  margin-bottom: 12px;
+}
+
+.timeline-rail {
+  display: grid;
+  width: max-content;
+  grid-template-columns: repeat(16, var(--timeline-card-width));
+  align-items: center;
+  column-gap: var(--timeline-card-gap);
+  height: 24px;
+  margin: 0 0 10px;
+}
+
+.timeline-rail::before {
+  right: calc(var(--timeline-card-width) / 2);
+  left: calc(var(--timeline-card-width) / 2);
+  height: 3px;
+  background: #fff1d8;
+}
+
+.timeline-rail span {
+  width: 12px;
+  height: 12px;
+  justify-self: center;
+  border: 2px solid #243b5b;
+  background: #ffe66d;
+}
+
+.timeline-cards {
+  position: relative;
+  display: flex;
+  width: max-content;
+  align-items: stretch;
+  gap: var(--timeline-card-gap);
+}
+
+.timeline-card {
+  width: var(--timeline-card-width);
+  min-height: clamp(340px, 43vh, 410px);
+  flex: 0 0 var(--timeline-card-width);
+  gap: 8px;
+  padding: 16px clamp(12px, 1.6vw, 20px);
+}
+
+.timeline-art {
+  width: clamp(74px, 8vw, 108px);
+  height: clamp(74px, 8vw, 108px);
+  flex: 0 0 auto;
+}
+
+.timeline-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.timeline-copy > p:not(.timeline-year),
+.timeline-sources a {
+  overflow-wrap: anywhere;
+}
+
+.duration-panel .duration-records {
+  position: relative;
+  gap: clamp(10px, 1.6vw, 20px);
+  margin-top: clamp(18px, 3vh, 30px);
+}
+
+.duration-panel .duration-record {
+  border-top: 3px solid #70d3a0;
+  border-left: 0;
+  padding: 12px;
+  background: rgb(10 19 35 / 78%);
+}
+
+.closure-panel .evidence-layout {
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+  gap: clamp(12px, 2vw, 24px);
+}
+
+.closure-panel .evidence-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(8px, 1vw, 14px);
+}
+
+.closure-panel .evidence-choice {
+  min-height: 164px;
+  gap: 5px;
+  padding: 10px;
+}
+
+.closure-transition-art {
+  display: flex;
+  width: 100%;
+  height: clamp(62px, 9vh, 86px);
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.closure-transition-art img {
+  width: auto;
+  max-width: 43%;
+  max-height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.closure-transition-arrow {
+  flex: 0 0 auto;
+  color: #ffe66d;
+  font-size: clamp(16px, 2vw, 24px);
+}
+
+.remnant-panel .evidence-layout {
+  grid-template-columns: minmax(210px, 0.7fr) minmax(0, 1.3fr);
+}
+
+.remnant-panel .evidence-list {
+  grid-template-columns: repeat(2, minmax(90px, 1fr));
+  align-content: center;
+  justify-items: center;
+  gap: clamp(12px, 2vw, 26px);
+}
+
+.remnant-panel .evidence-choice {
+  width: clamp(92px, 12vw, 150px);
+  min-height: 0;
+  aspect-ratio: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.remnant-panel .evidence-choice[aria-pressed='true'] {
+  background: transparent;
+  transform: translateY(-4px) scale(1.05);
+}
+
+.remnant-panel .evidence-art {
+  width: 78%;
+  height: 78%;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: rgb(255 241 216 / 92%);
+  box-shadow: 0 0 0 4px rgb(255 241 216 / 38%), 0 8px 18px rgb(4 10 18 / 42%);
+}
+
+.remnant-panel .evidence-choice-title,
+.remnant-panel .evidence-choice-hint {
+  display: none;
+}
+
+.remnant-panel .evidence-detail {
+  border: 0;
+  padding: clamp(10px, 2vw, 24px);
+  background: transparent;
+  box-shadow: none;
+  color: #fff1d8;
+  text-shadow: 0 2px 6px #101a2d;
+}
+
+.remnant-panel .evidence-detail h2,
+.remnant-panel .detail-copy,
+.remnant-panel .detail-source {
+  color: #fff1d8;
+  text-shadow: 0 2px 6px #101a2d;
+}
+
+.remnant-panel .detail-source {
+  border-color: rgb(255 241 216 / 45%);
+}
+
+.remnant-panel .detail-source-links a {
+  color: #ffe66d;
+}
+
+.speed-panel {
+  background-image: url('../images/background/bg-town-shop-sunset.png');
+}
+
+@media (max-width: 760px) {
+  .insight-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+
+  .insight-current {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .insight-progress-wrap {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .timeline-panel {
+    --timeline-card-width: clamp(230px, 70vw, 280px);
+    --timeline-card-gap: 22px;
+  }
+
+  .timeline-panel .insight-panel-content {
+    padding: 82px 22px 64px;
+  }
+
+  .timeline-panel h1 {
+    font-size: clamp(25px, 7vw, 38px);
+  }
+
+  .timeline-panel .insight-lead {
+    max-width: calc(100vw - 44px);
+    font-size: 13px;
+  }
+
+  .timeline-card {
+    min-height: min(390px, 48vh);
+    padding: 12px 10px;
+  }
+
+  .timeline-art {
+    width: 72px;
+    height: 72px;
+  }
+
+  .closure-panel .evidence-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .closure-panel .evidence-choice {
+    min-height: 132px;
+    padding: 7px;
+  }
+
+  .closure-transition-art {
+    height: 52px;
+  }
+
+  .remnant-panel .evidence-layout {
+    grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  .remnant-panel .evidence-list {
+    gap: 8px;
+  }
+
+  .remnant-panel .evidence-choice {
+    width: min(100%, 112px);
+  }
+
+  .remnant-panel .evidence-detail {
+    padding: 8px;
+  }
+
+  .end-question {
+    font-size: clamp(104px, 23vw, 160px);
+  }
+
+  .end-question::after {
+    width: 46vw;
+  }
+}
+
+.duration-panel .insight-panel-content {
+  display: grid;
+  width: min(1480px, 100%);
+  height: min(86svh, calc(100svh - 156px));
+  max-height: 100%;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: clamp(7px, 1.2vh, 12px);
+  padding: clamp(14px, 2vh, 24px) clamp(16px, 2.2vw, 30px);
+  border: 2px solid rgb(255 241 216 / 82%);
+  background: rgb(12 22 40 / 97%);
+  box-shadow: 0 8px 0 rgb(5 10 20 / 78%), 0 18px 44px rgb(3 8 18 / 45%);
+}
+
+.duration-heading .insight-scene-kicker {
+  margin-bottom: 4px;
+}
+
+.duration-heading h1 {
+  margin-bottom: 4px;
+  font-size: clamp(28px, 3.2vw, 42px);
+}
+
+.duration-heading .insight-lead {
+  max-width: none;
+  margin: 0;
+  font-size: clamp(12px, 1.2vw, 15px);
+  line-height: 1.35;
+}
+
+.duration-legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.duration-legend-item {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid rgb(255 241 216 / 34%);
+  background: rgb(255 255 255 / 5%);
+}
+
+.duration-phase-marker {
+  display: block;
+  width: 11px;
+  height: 11px;
+  flex: 0 0 11px;
+  margin-top: 3px;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.duration-legend-emergence .duration-phase-marker,
+.duration-entry-marker {
+  background: #71dfa2;
+  box-shadow: 0 0 0 2px rgb(113 223 162 / 20%);
+}
+
+.duration-legend-diffusion .duration-phase-marker {
+  border-radius: 2px;
+  background: #74c8ed;
+}
+
+.duration-legend-peak .duration-phase-marker {
+  border-color: #ffc15d;
+  background: #3a2a27;
+  box-shadow: 0 0 0 2px rgb(255 193 93 / 20%);
+}
+
+.duration-legend-decline .duration-phase-marker,
+.duration-entry-range,
+.duration-measure-track > span {
+  background: #f06b91;
+}
+
+.duration-legend-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.duration-legend-copy strong {
+  color: #fff1d8;
+  font-family: var(--font-game);
+  font-size: clamp(10px, 1vw, 13px);
+  font-weight: 400;
+}
+
+.duration-legend-copy small {
+  color: #d3ddeb;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.85vw, 11px);
+  line-height: 1.25;
+}
+
+.duration-chart-frame {
+  --duration-chart-columns: minmax(180px, 0.82fr) minmax(0, 1.35fr) minmax(210px, 1fr);
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgb(255 241 216 / 56%);
+  background: rgb(255 255 255 / 3%);
+}
+
+.duration-chart-axis,
+.duration-chart-row {
+  display: grid;
+  grid-template-columns: var(--duration-chart-columns);
+  column-gap: clamp(8px, 1.4vw, 18px);
+}
+
+.duration-chart-axis {
+  min-height: 38px;
+  align-items: center;
+  border-bottom: 1px solid rgb(255 241 216 / 40%);
+  padding: 3px clamp(8px, 1.2vw, 16px);
+  background: rgb(255 255 255 / 7%);
+}
+
+.duration-axis-label {
+  color: #fff1d8;
+  font-family: var(--font-game);
+  font-size: clamp(9px, 1vw, 13px);
+}
+
+.duration-axis-label small {
+  display: block;
+  color: #c8d4e5;
+  font-family: var(--font-reading);
+  font-size: 0.82em;
+}
+
+.duration-year-axis,
+.duration-year-track {
+  position: relative;
+  min-width: 0;
+}
+
+.duration-year-axis {
+  height: 30px;
+}
+
+.duration-year-tick {
+  position: absolute;
+  top: 50%;
+  color: #d8e2ee;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.9vw, 11px);
+  transform: translate(-50%, -50%);
+}
+
+.duration-chart {
+  display: grid;
+  min-height: 0;
+  grid-auto-rows: minmax(31px, 1fr);
+}
+
+.duration-chart-row {
+  width: 100%;
+  min-width: 0;
+  min-height: 31px;
+  align-items: center;
+  border: 0;
+  border-bottom: 1px solid rgb(255 241 216 / 16%);
+  padding: 3px clamp(8px, 1.2vw, 16px);
+  background: transparent;
+  color: #fff1d8;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.duration-chart-row:last-child {
+  border-bottom: 0;
+}
+
+.duration-chart-row:hover,
+.duration-chart-row:focus-visible {
+  background: rgb(255 241 216 / 10%);
+}
+
+.duration-chart-row:focus-visible {
+  outline: 2px solid #ffe66d;
+  outline-offset: -2px;
+}
+
+.duration-chart.has-selection .duration-chart-row:not([aria-pressed='true']) {
+  opacity: 0.48;
+}
+
+.duration-chart-row[aria-pressed='true'] {
+  background: rgb(113 223 162 / 13%);
+  box-shadow: inset 3px 0 #71dfa2;
+}
+
+.duration-row-label {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.duration-row-label strong {
+  overflow: hidden;
+  color: #fff7e8;
+  font-family: var(--font-game);
+  font-size: clamp(10px, 1.1vw, 14px);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duration-row-label small {
+  color: #c8d4e5;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.9vw, 11px);
+}
+
+.duration-year-track {
+  display: block;
+  height: 22px;
+}
+
+.duration-year-track::before {
+  position: absolute;
+  top: 50%;
+  right: 2%;
+  left: 2%;
+  height: 1px;
+  background: rgb(255 241 216 / 27%);
+  content: '';
+}
+
+.duration-year-gridline {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed rgb(255 241 216 / 22%);
+  pointer-events: none;
+}
+
+.duration-entry-range {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  height: 6px;
+  border-radius: 6px;
+  transform: translateY(-50%);
+}
+
+.duration-entry-marker {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #eafff2;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.duration-measure-list {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.duration-measure {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(58px, 0.8fr) minmax(32px, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.duration-measure-name {
+  overflow: hidden;
+  color: #e7e4dc;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.85vw, 11px);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duration-measure-track {
+  display: block;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(255 241 216 / 14%);
+}
+
+.duration-measure-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.duration-measure-value {
+  color: #fff1d8;
+  font-family: var(--font-game);
+  font-size: clamp(9px, 0.9vw, 11px);
+  white-space: nowrap;
+}
+
+.duration-no-data {
+  color: #aeb9ca;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.85vw, 11px);
+}
+
+.duration-chart-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 4px 16px;
+}
+
+.duration-selection,
+.duration-data-note {
+  margin: 0;
+  color: #dbe5f1;
+  font-family: var(--font-reading);
+  font-size: clamp(9px, 0.9vw, 11px);
+  line-height: 1.35;
+}
+
+.duration-selection {
+  color: #aef1c9;
+}
+
+.duration-chart-footer .insight-source-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: clamp(9px, 0.85vw, 11px);
+}
+
+@media (max-width: 760px) {
+  .duration-panel .insight-panel-content {
+    height: calc(100svh - 156px);
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .duration-heading h1 {
+    font-size: clamp(24px, 6vw, 32px);
+  }
+
+  .duration-heading .insight-lead {
+    font-size: 11px;
+  }
+
+  .duration-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .duration-legend-item {
+    gap: 5px;
+    padding: 4px 5px;
+  }
+
+  .duration-phase-marker {
+    width: 9px;
+    height: 9px;
+    flex-basis: 9px;
+  }
+
+  .duration-legend-copy strong {
+    font-size: 9px;
+  }
+
+  .duration-legend-copy small {
+    font-size: 8px;
+  }
+
+  .duration-chart-frame {
+    --duration-chart-columns: minmax(92px, 0.9fr) minmax(76px, 0.9fr) minmax(100px, 1fr);
+    overflow: hidden;
+  }
+
+  .duration-chart-axis,
+  .duration-chart-row {
+    grid-template-columns: var(--duration-chart-columns);
+    column-gap: 5px;
+    padding-right: 5px;
+    padding-left: 5px;
+  }
+
+  .duration-chart-axis {
+    min-height: 32px;
+  }
+
+  .duration-axis-label {
+    font-size: 8px;
+  }
+
+  .duration-year-axis {
+    height: 25px;
+  }
+
+  .duration-year-tick {
+    font-size: 8px;
+  }
+
+  .duration-year-tick:nth-child(even) {
+    display: none;
+  }
+
+  .duration-chart {
+    grid-auto-rows: minmax(28px, 1fr);
+  }
+
+  .duration-chart-row {
+    min-height: 28px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .duration-row-label strong {
+    font-size: 9px;
+  }
+
+  .duration-row-label small {
+    font-size: 8px;
+  }
+
+  .duration-year-track {
+    height: 18px;
+  }
+
+  .duration-entry-marker {
+    width: 10px;
+    height: 10px;
+  }
+
+  .duration-measure {
+    grid-template-columns: minmax(32px, 0.8fr) minmax(14px, 1fr) auto;
+    gap: 3px;
+  }
+
+  .duration-measure-name,
+  .duration-measure-value,
+  .duration-no-data {
+    font-size: 8px;
+  }
+
+  .duration-measure-track {
+    height: 5px;
+  }
+
+  .duration-chart-footer {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .duration-selection,
+  .duration-data-note,
+  .duration-chart-footer .insight-source-note {
+    font-size: 8px;
+  }
+
+  .duration-chart-footer .insight-source-note {
+    grid-column: 1;
+  }
+}
